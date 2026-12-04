@@ -1,0 +1,62 @@
+# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
+
+# dependencies
+node_modules/
+e2e/node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Native & Release Artifacts (Private / Secrets)
+.kotlin/
+*.orig.*
+*.jks
+*.keystore
+!android/app/debug.keystore
+keystore.properties
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.apk
+*.aab
+
+# Private Backups, Internal Docs & Marketing Deliverables
+backup/
+docs/
+.agents/
+AGENTS.md
+materi_umkm/
+
+# Metro
+.metro-health-check*
+
+# debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# macOS
+.DS_Store
+*.pem
+
+# local env files
+.env*.local
+.env
+
+# typescript
+*.tsbuildinfo
+
+# generated native folders
+/ios
+/android
+
+# Playwright E2E reports & artifacts
+e2e/test-results/
+e2e/playwright-report/
+
+# Local sensitive backup folder (keystore, credentials, release APK)
+backup/
