@@ -1,18 +1,16 @@
-# LaciLoka — Aplikasi Kasir POS Offline UMKM
+# LaciLoka — Aplikasi Kasir POS Offline untuk UMKM
 
-**Tagline:** *"Kasir Rapi, Laba Pasti, 100% Offline."*
+**"Kasir Rapi, Laba Pasti, 100% Offline."**
 
-LaciLoka adalah aplikasi Point of Sale (POS) Android 100% offline-first berbasis React Native TypeScript & SQLite lokal untuk pelaku UMKM di Indonesia.
+LaciLoka adalah aplikasi kasir (Point of Sale) Android yang dirancang khusus untuk pelaku UMKM di Indonesia — mulai dari warung, kedai kopi, toko kelontong, barbershop, hingga bisnis kuliner dan ritel. Seluruh transaksi dan data usaha tersimpan langsung di perangkat, sehingga aplikasi tetap berjalan lancar tanpa koneksi internet dan tanpa biaya langganan bulanan.
 
 ## Fitur Utama
-- **100% Offline:** Seluruh data produk, pelanggan, transaksi, dan pengaturan tersimpan lokal di SQLite (`laciloka.db`).
-- **Kasir Auto-Landscape Split-Screen:** Layar manajemen dalam mode Portrait dan layar Kasir otomatis Landscape untuk kecepatan input transaksi.
-- **Dukungan Produk Fleksibel:** Produk standar (`pcs`/`porsi`), varian (ukuran/warna/rasa), satuan berat/volume (`kg`/`liter`), serta scan barcode kamera & scanner eksternal (HID).
-- **Pembayaran & Struk:** Tunai, QRIS (manual), Transfer Bank (manual), cetak struk thermal Bluetooth 58mm/80mm dengan logo usaha, dan kirim struk ke WhatsApp.
-- **Laporan & Backup Lokal:** Dashboard harian, omzet & laba otomatis (HPP), ekspor CSV, serta backup & restore database lokal.
 
-## Pengembangan Lokal
-```bash
-npm install
-npx tsc --noEmit
-```
+- **100% Offline & Tanpa Login:** Semua data produk, stok, pelanggan, dan transaksi tersimpan aman di HP/tablet Anda — tetap bisa dipakai bahkan saat mode pesawat.
+- **Layar Kasir Cepat (Auto-Landscape):** Mode Portrait untuk kelola produk & laporan, serta otomatis berubah ke tampilan Landscape split-screen saat membuka menu Kasir agar input pesanan lebih cepat.
+- **Produk, Varian & Satuan Fleksibel:** Mendukung produk satuan (`pcs`/`porsi`), produk dengan varian (ukuran, warna, rasa), serta penjualan berbasis berat/volume (`kg`/`liter`).
+- **Scan Barcode Kamera & Scanner Eksternal:** Mendukung pemindaian barcode lewat kamera HP maupun barcode scanner Bluetooth/USB.
+- **Pembayaran Lengkap:** Mendukung pembayaran Tunai (dengan hitung kembalian otomatis), QRIS, dan Transfer Bank, plus opsi diskon dan PPN.
+- **Cetak Struk Thermal & Kirim WhatsApp:** Cetak struk via printer thermal Bluetooth (58mm/80mm) lengkap dengan logo toko, atau kirim struk langsung ke WhatsApp pelanggan.
+- **Laporan Omzet, HPP & Laba Otomatis:** Pantau penjualan harian hingga bulanan, laba bersih otomatis dari selisih harga jual & modal (HPP), ekspor laporan ke CSV, serta backup & restore data lokal kapan saja.
+- **Keamanan & Fleksibilitas:** Dilengkapi kunci PIN aplikasi dan pengaturan fitur modular sesuai kebutuhan usaha (stok, pelanggan, satuan berat, hingga mode meja/simpan bill).

@@ -24,12 +24,18 @@ keystore.properties
 *.apk
 *.aab
 
-# Private Backups, Internal Docs & Marketing Deliverables
+# Private Backups, Internal Docs, Database & Marketing Deliverables
 backup/
 docs/
 .agents/
 AGENTS.md
 materi_umkm/
+*.sql
+*.db
+*.sqlite
+*.sqlite3
+*.db-wal
+*.db-shm
 
 # Metro
 .metro-health-check*
@@ -57,6 +63,3 @@ yarn-error.*
 # Playwright E2E reports & artifacts
 e2e/test-results/
 e2e/playwright-report/
-
-# Local sensitive backup folder (keystore, credentials, release APK)
-backup/
