@@ -18,6 +18,7 @@ import {
   touchTarget,
   typography,
 } from '../../constants/theme';
+import { formatUnitShort, isDecimalUnit, isPackUnit } from '../../constants/units';
 import type { Product } from '../../types/models';
 import { formatRupiah } from '../../utils/currency';
 
@@ -54,13 +55,31 @@ function getDisplayPrice(product: Product): string {
 function getFallbackIconName(
   product: Product
 ): React.ComponentProps<typeof MaterialCommunityIcons>['name'] {
-  if (product.unit_type === 'kg' || product.unit_type === 'liter') {
+  if (isDecimalUnit(product.unit_type)) {
     return 'scale';
   }
   if (product.has_variants === 1) {
     return 'tag-multiple-outline';
   }
+  if (isPackUnit(product.unit_type)) {
+    return 'package-variant';
+  }
   return 'package-variant-closed';
+}
+
+function getUnitBadgeLabel(product: Product): string | null {
+  if (product.has_variants === 1) {
+    return 'Varian';
+  }
+  const unitShort = formatUnitShort(product.unit_type);
+  const packQty = product.unit_pack_qty ?? 1;
+  if (isPackUnit(product.unit_type) && packQty > 1) {
+    return `${unitShort} (${packQty})`;
+  }
+  if (isDecimalUnit(product.unit_type) || product.unit_type !== 'pcs') {
+    return unitShort;
+  }
+  return null;
 }
 
 export const ProductGrid: React.FC<ProductGridProps> = ({
@@ -74,6 +93,13 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
 }) => {
   const { width } = useWindowDimensions();
   const numColumns = useMemo(() => (width >= 720 ? 3 : 2), [width]);
+
+  // Pad the last row with invisible spacers so 1 or 2 leftover products keep the same card width.
+  const gridData = useMemo<Array<Product | null>>(() => {
+    const remainder = products.length % numColumns;
+    if (remainder === 0) return products;
+    return [...products, ...Array<null>(numColumns - remainder).fill(null)];
+  }, [products, numColumns]);
 
   if (isLoading && products.length === 0) {
     return (
@@ -123,8 +149,8 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
   return (
     <FlatList
       key={numColumns}
-      data={products}
-      keyExtractor={(item) => String(item.id)}
+      data={gridData}
+      keyExtractor={(item, index) => (item ? String(item.id) : `spacer-${index}`)}
       numColumns={numColumns}
       columnWrapperStyle={styles.columnWrapper}
       contentContainerStyle={styles.listContent}
@@ -132,10 +158,15 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
       onRefresh={onRefresh}
       refreshing={isLoading}
       renderItem={({ item }) => {
+        if (!item) {
+          return <View style={styles.spacer} pointerEvents="none" />;
+        }
         const effectiveStock = getEffectiveStock(item);
         const isTracked = trackStockEnabled && item.track_stock === 1;
         const isOutOfStock = isTracked && effectiveStock <= 0;
         const isLowStock = isTracked && effectiveStock > 0 && effectiveStock <= item.min_stock;
+        const unitShort = formatUnitShort(item.unit_type);
+        const badgeLabel = getUnitBadgeLabel(item);
 
         let stockLabel = 'Stok Tanpa Batas';
         let stockBg: string = colors.successSoft;
@@ -147,11 +178,11 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
             stockBg = colors.dangerSoft;
             stockColor = colors.dangerText;
           } else if (isLowStock) {
-            stockLabel = `Stok: ${effectiveStock}`;
+            stockLabel = `Stok: ${effectiveStock} ${unitShort}`;
             stockBg = colors.warningSoft;
             stockColor = colors.warningText;
           } else {
-            stockLabel = `Stok: ${effectiveStock}`;
+            stockLabel = `Stok: ${effectiveStock} ${unitShort}`;
             stockBg = colors.canvas;
             stockColor = colors.textSecondary;
           }
@@ -185,13 +216,11 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
                 </View>
               )}
 
-              {item.has_variants === 1 ? (
+              {badgeLabel ? (
                 <View style={styles.typeBadge}>
-                  <Text style={styles.typeBadgeText}>Varian</Text>
-                </View>
-              ) : item.unit_type === 'kg' || item.unit_type === 'liter' ? (
-                <View style={styles.typeBadge}>
-                  <Text style={styles.typeBadgeText}>{item.unit_type}</Text>
+                  <Text style={styles.typeBadgeText} numberOfLines={1}>
+                    {badgeLabel}
+                  </Text>
                 </View>
               ) : null}
             </View>
@@ -200,9 +229,16 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
               <Text style={styles.productName} numberOfLines={2}>
                 {item.name}
               </Text>
-              <Text style={[styles.productPrice, tabularNumsStyle]} numberOfLines={1}>
-                {getDisplayPrice(item)}
-              </Text>
+              <View style={styles.priceRow}>
+                <Text style={[styles.productPrice, tabularNumsStyle]} numberOfLines={1}>
+                  {getDisplayPrice(item)}
+                </Text>
+                {item.has_variants !== 1 ? (
+                  <Text style={styles.unitSuffix} numberOfLines={1}>
+                    /{unitShort}
+                  </Text>
+                ) : null}
+              </View>
               {trackStockEnabled ? (
                 <View style={[styles.stockBadge, { backgroundColor: stockBg }]}>
                   <Text
@@ -269,7 +305,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     padding: 10,
-    minHeight: 156,
+  },
+  spacer: {
+    flex: 1,
   },
   cardOutOfStock: {
     opacity: 0.72,
@@ -280,7 +318,7 @@ const styles = StyleSheet.create({
   },
   imageContainer: {
     width: '100%',
-    aspectRatio: 4 / 3,
+    aspectRatio: 16 / 9,
     borderRadius: radius.sm,
     overflow: 'hidden',
     backgroundColor: colors.canvas,
@@ -301,15 +339,18 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 6,
     right: 6,
+    maxWidth: '90%',
     backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.primary,
     borderRadius: radius.pill,
-    paddingHorizontal: 8,
+    paddingHorizontal: 7,
     paddingVertical: 2,
   },
   typeBadgeText: {
     ...typography.caption,
+    fontSize: 11,
+    lineHeight: 14,
     color: colors.primary,
   },
   cardBody: {
@@ -322,9 +363,21 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     lineHeight: 18,
   },
+  priceRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 2,
+  },
   productPrice: {
     ...typography.bodyBold,
     color: colors.primary,
+    flexShrink: 1,
+  },
+  unitSuffix: {
+    ...typography.caption,
+    fontSize: 11,
+    color: colors.textSecondary,
+    flexShrink: 0,
   },
   stockBadge: {
     alignSelf: 'flex-start',

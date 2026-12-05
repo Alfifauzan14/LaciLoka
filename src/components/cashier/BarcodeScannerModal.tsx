@@ -1,7 +1,9 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Image,
   Modal,
+  NativeModules,
+  PermissionsAndroid,
   Platform,
   Pressable,
   ScrollView,
@@ -29,214 +31,47 @@ export interface BarcodeScannerModalProps {
   subtitle?: string;
 }
 
-interface ScannedObjectLike {
-  type?: string;
+interface NativeBarcodeScanResult {
+  status: 'scanned' | 'manual' | 'cancelled';
   value?: string;
 }
 
-interface VisionCameraV5Module {
-  Camera: React.ComponentType<{
-    style?: unknown;
-    device: unknown;
-    isActive: boolean;
-    outputs?: unknown[];
-    onError?: (error: Error) => void;
-  }>;
-  useCameraDevice: (position: 'back' | 'front') => unknown;
-  useCameraPermission: () => {
-    hasPermission: boolean;
-    canRequestPermission?: boolean;
-    requestPermission: () => Promise<boolean>;
-  };
-  useObjectOutput: (props: {
-    types: string[];
-    onObjectsScanned?: (objects: ScannedObjectLike[]) => void;
-  }) => unknown;
-  isScannedCode?: (obj: ScannedObjectLike) => boolean;
+interface NativeBarcodeScannerModule {
+  scanBarcode: () => Promise<NativeBarcodeScanResult>;
 }
 
-const BARCODE_OBJECT_TYPES: string[] = [
-  'ean-13',
-  'ean-8',
-  'upc-e',
-  'code-128',
-  'code-39',
-  'code-93',
-  'codabar',
-  'itf-14',
-  'interleaved-2-of-5',
-  'qr',
-  'pdf-417',
-  'aztec',
-  'data-matrix',
-];
+function getNativeBarcodeScanner(): NativeBarcodeScannerModule | null {
+  if (Platform.OS !== 'android') return null;
+  const mod = NativeModules.LaciLokaBarcodeScanner as Partial<NativeBarcodeScannerModule> | undefined;
+  if (mod && typeof mod.scanBarcode === 'function') {
+    return mod as NativeBarcodeScannerModule;
+  }
+  return null;
+}
 
-function loadVisionCameraV5(): VisionCameraV5Module | null {
-  if (Platform.OS === 'web') return null;
+async function ensureCameraPermission(): Promise<boolean> {
+  if (Platform.OS !== 'android') return false;
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const mod = require('react-native-vision-camera') as Partial<VisionCameraV5Module>;
-    if (
-      mod &&
-      typeof mod.useCameraDevice === 'function' &&
-      typeof mod.useCameraPermission === 'function' &&
-      typeof mod.useObjectOutput === 'function' &&
-      mod.Camera
-    ) {
-      return mod as VisionCameraV5Module;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
+    const alreadyGranted = await PermissionsAndroid.check(
+      PermissionsAndroid.PERMISSIONS.CAMERA
+    );
+    if (alreadyGranted) return true;
 
-interface CameraErrorBoundaryProps {
-  children: React.ReactNode;
-  fallback: React.ReactNode;
-}
-
-interface CameraErrorBoundaryState {
-  hasError: boolean;
-}
-
-class CameraErrorBoundary extends React.Component<
-  CameraErrorBoundaryProps,
-  CameraErrorBoundaryState
-> {
-  constructor(props: CameraErrorBoundaryProps) {
-    super(props);
-    this.state = { hasError: false };
-  }
-
-  static getDerivedStateFromError(): CameraErrorBoundaryState {
-    return { hasError: true };
-  }
-
-  render(): React.ReactNode {
-    if (this.state.hasError) {
-      return this.props.fallback;
-    }
-    return this.props.children;
-  }
-}
-
-interface NativeVisionCameraProps {
-  visionCamera: VisionCameraV5Module;
-  isActive: boolean;
-  onScanned: (code: string) => void;
-}
-
-const NativeVisionCameraView: React.FC<NativeVisionCameraProps> = ({
-  visionCamera,
-  isActive,
-  onScanned,
-}) => {
-  const hasScannedRef = useRef(false);
-  const [permRequested, setPermRequested] = useState(false);
-  const [cameraError, setCameraError] = useState<string | null>(null);
-
-  const { hasPermission, requestPermission } = visionCamera.useCameraPermission();
-  const device = visionCamera.useCameraDevice('back');
-
-  useEffect(() => {
-    hasScannedRef.current = false;
-    setCameraError(null);
-  }, [isActive]);
-
-  useEffect(() => {
-    if (isActive && !hasPermission && !permRequested) {
-      setPermRequested(true);
-      void requestPermission().catch(() => {
-        setCameraError('Tidak dapat meminta izin kamera.');
-      });
-    }
-  }, [hasPermission, isActive, permRequested, requestPermission]);
-
-  const objectOutput = visionCamera.useObjectOutput({
-    types: BARCODE_OBJECT_TYPES,
-    onObjectsScanned: (objects) => {
-      if (hasScannedRef.current || !Array.isArray(objects)) return;
-      for (const obj of objects) {
-        const isCode =
-          typeof visionCamera.isScannedCode === 'function'
-            ? visionCamera.isScannedCode(obj)
-            : typeof obj?.value === 'string';
-        if (!isCode) continue;
-        const raw = obj?.value;
-        if (!raw) continue;
-        const cleaned = normalizeBarcode(raw);
-        if (isValidBarcode(cleaned)) {
-          hasScannedRef.current = true;
-          onScanned(cleaned);
-          return;
-        }
+    const granted = await PermissionsAndroid.request(
+      PermissionsAndroid.PERMISSIONS.CAMERA,
+      {
+        title: 'Izin Kamera LaciLoka',
+        message:
+          'LaciLoka memerlukan akses kamera untuk memindai barcode produk secara offline.',
+        buttonPositive: 'Izinkan',
+        buttonNegative: 'Batal',
       }
-    },
-  });
-
-  const outputs = useMemo(() => (objectOutput ? [objectOutput] : []), [objectOutput]);
-
-  if (cameraError) {
-    return (
-      <View style={styles.cameraFallback}>
-        <Text style={styles.fallbackTitle}>Kamera Tidak Dapat Dimuat</Text>
-        <Text style={styles.fallbackDesc}>
-          {cameraError} Silakan ketik kode barcode secara manual di bawah.
-        </Text>
-      </View>
     );
+    return granted === PermissionsAndroid.RESULTS.GRANTED;
+  } catch {
+    return false;
   }
-
-  if (!hasPermission) {
-    return (
-      <View style={styles.cameraFallback}>
-        <Text style={styles.fallbackTitle}>Izin Kamera Diperlukan</Text>
-        <Text style={styles.fallbackDesc}>
-          Izinkan akses kamera untuk memindai barcode produk, atau ketik kode di bawah.
-        </Text>
-        <Pressable
-          onPress={() => void requestPermission()}
-          accessibilityRole="button"
-          accessibilityLabel="Izinkan Kamera"
-          style={({ pressed }) => [styles.permBtn, pressed && styles.permBtnPressed]}
-        >
-          <Text style={styles.permBtnText}>Izinkan Kamera</Text>
-        </Pressable>
-      </View>
-    );
-  }
-
-  if (!device) {
-    return (
-      <View style={styles.cameraFallback}>
-        <Text style={styles.fallbackTitle}>Kamera Tidak Tersedia</Text>
-        <Text style={styles.fallbackDesc}>
-          Gunakan input manual di bawah atau scanner Bluetooth/USB.
-        </Text>
-      </View>
-    );
-  }
-
-  const CameraComponent = visionCamera.Camera;
-  return (
-    <View style={styles.cameraBox}>
-      <CameraComponent
-        style={StyleSheet.absoluteFill}
-        device={device}
-        isActive={isActive}
-        outputs={outputs}
-        onError={(err) => {
-          setCameraError(err?.message || 'Sesi kamera mengalami gangguan.');
-        }}
-      />
-      <View style={styles.scanFrameOverlay} pointerEvents="none">
-        <View style={styles.scanFrame} />
-        <Text style={styles.scanHint}>Arahkan kamera ke barcode produk</Text>
-      </View>
-    </View>
-  );
-};
+}
 
 export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   visible,
@@ -247,19 +82,93 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
   subtitle,
 }) => {
   const [manualCode, setManualCode] = useState('');
-  const visionCamera = useMemo(() => loadVisionCameraV5(), []);
+  const [manualMode, setManualMode] = useState(false);
+  const [fallbackNotice, setFallbackNotice] = useState<string | null>(null);
+
+  const callbacksRef = useRef({ onScanned, onBarcodeScanned, onClose });
+  callbacksRef.current = { onScanned, onBarcodeScanned, onClose };
+
+  const activeSessionRef = useRef(0);
+  const hasNativeAndroidScanner = Platform.OS === 'android' && getNativeBarcodeScanner() !== null;
+
+  const emitScanned = useCallback((code: string) => {
+    const { onScanned: primaryCb, onBarcodeScanned: secondaryCb, onClose: closeCb } =
+      callbacksRef.current;
+    const callback = primaryCb ?? secondaryCb;
+    callback?.(code);
+    closeCb();
+  }, []);
+
+  const launchNativeScanner = useCallback(async () => {
+    const nativeScanner = getNativeBarcodeScanner();
+    if (!nativeScanner) {
+      setManualMode(true);
+      return;
+    }
+
+    const sessionId = ++activeSessionRef.current;
+    setManualMode(false);
+    setFallbackNotice(null);
+
+    const hasPermission = await ensureCameraPermission();
+    if (activeSessionRef.current !== sessionId) return;
+
+    if (!hasPermission) {
+      setFallbackNotice(
+        'Izin kamera belum diberikan. Anda tetap dapat memasukkan kode barcode secara manual di bawah ini.'
+      );
+      setManualMode(true);
+      return;
+    }
+
+    try {
+      const result = await nativeScanner.scanBarcode();
+      if (activeSessionRef.current !== sessionId) return;
+
+      if (result?.status === 'scanned' && typeof result.value === 'string') {
+        const cleaned = normalizeBarcode(result.value);
+        if (isValidBarcode(cleaned)) {
+          emitScanned(cleaned);
+          return;
+        }
+        callbacksRef.current.onClose();
+        return;
+      }
+
+      if (result?.status === 'manual') {
+        setFallbackNotice(null);
+        setManualMode(true);
+        return;
+      }
+
+      callbacksRef.current.onClose();
+    } catch {
+      if (activeSessionRef.current !== sessionId) return;
+      setFallbackNotice(
+        'Pemindai kamera tidak dapat dibuka saat ini. Silakan masukkan kode barcode secara manual di bawah ini.'
+      );
+      setManualMode(true);
+    }
+  }, [emitScanned]);
 
   useEffect(() => {
-    if (visible) {
+    if (!visible) {
+      activeSessionRef.current += 1;
+      setManualMode(false);
       setManualCode('');
+      setFallbackNotice(null);
+      return;
     }
-  }, [visible]);
 
-  const emitScanned = (code: string) => {
-    const callback = onScanned ?? onBarcodeScanned;
-    callback?.(code);
-    onClose();
-  };
+    setManualCode('');
+    setFallbackNotice(null);
+
+    if (Platform.OS === 'android' && getNativeBarcodeScanner() !== null) {
+      void launchNativeScanner();
+    } else {
+      setManualMode(true);
+    }
+  }, [visible, launchNativeScanner]);
 
   const handleManualSubmit = () => {
     const cleaned = normalizeBarcode(manualCode);
@@ -269,27 +178,13 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
 
   const manualValid = isValidBarcode(manualCode);
 
-  const manualFallbackView = (
-    <View style={styles.webPreviewBox}>
-      <Image
-        source={require('../../assets/brand/loka_scanner.webp')}
-        style={styles.mascot}
-        resizeMode="contain"
-      />
-      <Text style={styles.fallbackTitle}>
-        {Platform.OS === 'web' ? 'Mode Pratinjau Web / Input Manual' : 'Input Manual Barcode'}
-      </Text>
-      <Text style={styles.fallbackDesc}>
-        {Platform.OS === 'web'
-          ? 'Kamera native aktif di perangkat Android. Masukkan kode barcode secara manual di bawah ini.'
-          : 'Kamera tidak tersedia saat ini. Masukkan kode barcode secara manual di bawah ini.'}
-      </Text>
-    </View>
-  );
+  if (!visible || !manualMode) {
+    return null;
+  }
 
   return (
     <Modal
-      visible={visible}
+      visible={visible && manualMode}
       transparent
       animationType="fade"
       supportedOrientations={['landscape', 'portrait']}
@@ -318,17 +213,36 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
               </Pressable>
             </View>
 
-            {visible && Platform.OS !== 'web' && visionCamera ? (
-              <CameraErrorBoundary fallback={manualFallbackView}>
-                <NativeVisionCameraView
-                  visionCamera={visionCamera}
-                  isActive={visible}
-                  onScanned={emitScanned}
-                />
-              </CameraErrorBoundary>
-            ) : (
-              manualFallbackView
-            )}
+            <View style={styles.manualInfoBox}>
+              <Image
+                source={require('../../assets/brand/loka_scanner.webp')}
+                style={styles.mascot}
+                resizeMode="contain"
+              />
+              <Text style={styles.fallbackTitle}>
+                {Platform.OS === 'web'
+                  ? 'Mode Pratinjau Web / Input Manual'
+                  : 'Input Manual Barcode'}
+              </Text>
+              <Text style={styles.fallbackDesc}>
+                {fallbackNotice ??
+                  (Platform.OS === 'web'
+                    ? 'Kamera native aktif di perangkat Android. Masukkan kode barcode secara manual di bawah ini.'
+                    : 'Ketik atau tempel nomor barcode produk di bawah ini, atau gunakan scanner Bluetooth/USB.')}
+              </Text>
+
+              {hasNativeAndroidScanner ? (
+                <Pressable
+                  onPress={() => void launchNativeScanner()}
+                  accessibilityRole="button"
+                  accessibilityLabel="Buka Pemindai Kamera"
+                  style={({ pressed }) => [styles.retryCamBtn, pressed && styles.retryCamBtnPressed]}
+                >
+                  <MaterialCommunityIcons name="barcode-scan" size={18} color={colors.card} />
+                  <Text style={styles.retryCamBtnText}>Buka Kamera Lagi</Text>
+                </Pressable>
+              ) : null}
+            </View>
 
             <View style={styles.manualRow}>
               <TextInput
@@ -421,44 +335,7 @@ const styles = StyleSheet.create({
   closeBtnPressed: {
     backgroundColor: colors.border,
   },
-  cameraBox: {
-    height: 190,
-    borderRadius: radius.md,
-    overflow: 'hidden',
-    backgroundColor: colors.obsidian,
-    position: 'relative',
-  },
-  scanFrameOverlay: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-  },
-  scanFrame: {
-    width: 220,
-    height: 100,
-    borderWidth: 2,
-    borderColor: colors.accent,
-    borderRadius: radius.md,
-  },
-  scanHint: {
-    ...typography.caption,
-    color: colors.card,
-    backgroundColor: colors.overlayDark,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
-    borderRadius: radius.sm,
-  },
-  cameraFallback: {
-    minHeight: 150,
-    borderRadius: radius.md,
-    backgroundColor: colors.canvas,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.md,
-    gap: spacing.xs,
-  },
-  webPreviewBox: {
+  manualInfoBox: {
     borderRadius: radius.md,
     backgroundColor: colors.canvas,
     alignItems: 'center',
@@ -480,19 +357,21 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     textAlign: 'center',
   },
-  permBtn: {
+  retryCamBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
     minHeight: touchTarget.minHeight,
     paddingHorizontal: spacing.lg,
     borderRadius: radius.md,
     backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
     marginTop: spacing.xs,
   },
-  permBtnPressed: {
+  retryCamBtnPressed: {
     backgroundColor: colors.primaryDark,
   },
-  permBtnText: {
+  retryCamBtnText: {
     ...typography.bodyBold,
     color: colors.card,
   },

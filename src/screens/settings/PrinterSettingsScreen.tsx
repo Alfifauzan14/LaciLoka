@@ -10,7 +10,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Card, EmptyState } from '../../components/common';
-import { colors, radius, spacing, typography } from '../../constants/theme';
+import { colors, headerControl, radius, spacing, typography } from '../../constants/theme';
 import {
   scanBluetoothPrinters,
   testPrint,
@@ -27,6 +27,7 @@ export default function PrinterSettingsScreen(): React.JSX.Element {
 
   const [scanning, setScanning] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [hasScanned, setHasScanned] = useState(false);
   const [devices, setDevices] = useState<BluetoothDeviceInfo[]>([]);
 
   useFocusEffect(
@@ -41,17 +42,18 @@ export default function PrinterSettingsScreen(): React.JSX.Element {
       const list = await scanBluetoothPrinters();
       const validDevices = list.filter((d) => d.inner_mac_address.length > 0);
       setDevices(validDevices);
+      setHasScanned(true);
       if (validDevices.length === 0) {
         showToast(
           'warning',
-          'Tidak Ditemukan',
-          'Tidak ada printer Bluetooth terpasang. Pastikan printer sudah di-pair di pengaturan Bluetooth Android.'
+          'Printer Tidak Ditemukan',
+          'Tidak ditemukan printer thermal terpasang. Perangkat audio/TWS otomatis disembunyikan. Pastikan printer sudah dipasangkan di Pengaturan Bluetooth Android.'
         );
       } else {
         showToast(
           'success',
           'Pemindaian Selesai',
-          `Ditemukan ${validDevices.length} perangkat Bluetooth.`
+          `Ditemukan ${validDevices.length} printer thermal terpasang.`
         );
       }
     } catch (err) {
@@ -136,14 +138,15 @@ export default function PrinterSettingsScreen(): React.JSX.Element {
       <View style={styles.header} testID="screen-header">
         <Pressable
           onPress={() => navigation.goBack()}
-          style={styles.backBtn}
+          hitSlop={6}
+          style={({ pressed }) => [styles.backBtn, pressed && styles.backBtnPressed]}
           accessibilityRole="button"
           accessibilityLabel="Kembali"
         >
-          <Ionicons name="arrow-back" size={22} color={colors.card} />
+          <Ionicons name="arrow-back" size={headerControl.iconSize} color={colors.card} />
         </Pressable>
         <Text style={styles.title}>Pengaturan Printer</Text>
-        <View style={styles.backBtn} />
+        <View style={styles.headerSpacer} />
       </View>
 
       <ScrollView style={styles.body} contentContainerStyle={styles.content}>
@@ -209,8 +212,16 @@ export default function PrinterSettingsScreen(): React.JSX.Element {
 
           {devices.length === 0 ? (
             <EmptyState
-              title="Belum Ada Daftar Printer"
-              description="Tekan Scan Bluetooth untuk menampilkan printer thermal yang sudah terhubung (paired) di Android."
+              title={
+                hasScanned
+                  ? 'Tidak Ditemukan Printer Thermal'
+                  : 'Belum Ada Daftar Printer'
+              }
+              description={
+                hasScanned
+                  ? 'Tidak ditemukan printer thermal terpasang. Perangkat audio/TWS otomatis disembunyikan. Pastikan printer sudah dipasangkan di Pengaturan Bluetooth Android.'
+                  : 'Tekan Scan Bluetooth untuk menampilkan printer thermal yang sudah dipasangkan di Pengaturan Bluetooth Android. Perangkat audio/TWS otomatis disembunyikan.'
+              }
             />
           ) : (
             <View style={styles.deviceList}>
@@ -262,10 +273,22 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
   },
   backBtn: {
-    minWidth: 48,
-    minHeight: 48,
+    height: headerControl.height,
+    minWidth: headerControl.minWidth,
+    paddingHorizontal: headerControl.paddingHorizontal,
+    borderRadius: headerControl.borderRadius,
+    backgroundColor: colors.primaryDark,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.22)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  backBtnPressed: {
+    opacity: 0.85,
+  },
+  headerSpacer: {
+    width: headerControl.minWidth,
+    height: headerControl.height,
   },
   title: {
     ...typography.h2,

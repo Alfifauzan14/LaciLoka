@@ -11,7 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Card, Input, Modal } from '../../components/common';
-import { colors, radius, spacing, typography } from '../../constants/theme';
+import { colors, headerControl, radius, spacing, typography } from '../../constants/theme';
 import {
   applyDatabaseBackup,
   exportDatabaseBackup,
@@ -145,14 +145,15 @@ export default function BackupRestoreScreen(): React.JSX.Element {
       <View style={styles.header} testID="screen-header">
         <Pressable
           onPress={() => navigation.goBack()}
-          style={styles.backBtn}
+          hitSlop={6}
+          style={({ pressed }) => [styles.backBtn, pressed && styles.backBtnPressed]}
           accessibilityRole="button"
           accessibilityLabel="Kembali"
         >
-          <Ionicons name="arrow-back" size={22} color={colors.card} />
+          <Ionicons name="arrow-back" size={headerControl.iconSize} color={colors.card} />
         </Pressable>
         <Text style={styles.title}>Backup & Restore</Text>
-        <View style={styles.backBtn} />
+        <View style={styles.headerSpacer} />
       </View>
 
       <ScrollView style={styles.body} contentContainerStyle={styles.content}>
@@ -303,10 +304,21 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
   },
   backBtn: {
-    minWidth: 48,
-    minHeight: 48,
+    height: headerControl.height,
+    minWidth: headerControl.minWidth,
+    borderRadius: headerControl.borderRadius,
+    backgroundColor: colors.primaryDark,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  backBtnPressed: {
+    opacity: 0.85,
+  },
+  headerSpacer: {
+    width: headerControl.minWidth,
+    height: headerControl.height,
   },
   title: {
     ...typography.h2,

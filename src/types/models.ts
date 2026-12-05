@@ -1,4 +1,40 @@
-export type UnitType = 'pcs' | 'porsi' | 'kg' | 'liter';
+export type UnitType =
+  | 'pcs'
+  | 'porsi'
+  | 'bungkus'
+  | 'sachet'
+  | 'botol'
+  | 'kaleng'
+  | 'cup'
+  | 'gelas'
+  | 'potong'
+  | 'lembar'
+  | 'pasang'
+  | 'set'
+  | 'ikat'
+  | 'renceng'
+  | 'pak'
+  | 'lusin'
+  | 'kodi'
+  | 'gross'
+  | 'dus'
+  | 'karton'
+  | 'box'
+  | 'slop'
+  | 'bal'
+  | 'karung'
+  | 'tray'
+  | 'roll'
+  | 'strip'
+  | 'tablet'
+  | 'kapsul'
+  | 'tube'
+  | 'kg'
+  | 'gram'
+  | 'ons'
+  | 'liter'
+  | 'ml'
+  | 'meter';
 export type DiscountType = 'NONE' | 'FIXED' | 'PERCENT';
 export type PaymentMethod = 'CASH' | 'QRIS' | 'TRANSFER';
 export type TransactionStatus = 'PAID' | 'OPEN' | 'VOID';
@@ -25,6 +61,9 @@ export interface StoreSettings {
   ppn_rate: number;
   pin_enabled: 0 | 1;
   pin_hash: string | null;
+  pin_recovery_hash?: string | null;
+  pin_failed_attempts?: number;
+  pin_locked_until?: number;
   feature_flags_json: string;
   device_id: string | null;
   license_key: string | null;
@@ -59,6 +98,7 @@ export interface Product {
   barcode: string | null;
   image_path: string | null;
   unit_type: UnitType;
+  unit_pack_qty?: number;
   cost_price: number;
   sell_price: number;
   track_stock: 0 | 1;
@@ -77,6 +117,7 @@ export interface ProductInput {
   barcode: string | null;
   image_path: string | null;
   unit_type: UnitType;
+  unit_pack_qty?: number;
   cost_price: number;
   sell_price: number;
   track_stock: 0 | 1;

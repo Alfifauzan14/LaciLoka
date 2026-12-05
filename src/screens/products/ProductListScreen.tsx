@@ -29,12 +29,15 @@ import {
 } from '../../components/common';
 import {
   colors,
+  fontFamilies,
+  headerControl,
   radius,
   spacing,
   tabularNumsStyle,
   touchTarget,
   typography,
 } from '../../constants/theme';
+import { formatUnitShort, isPackUnit } from '../../constants/units';
 import {
   getCategories,
   getProducts,
@@ -117,6 +120,7 @@ export default function ProductListScreen(): React.JSX.Element {
   };
 
   const renderStockBadge = (product: ProductWithSummary) => {
+    const unitLabel = formatUnitShort(product.unit_type);
     if (product.track_stock === 0) {
       return (
         <View style={[styles.stockBadge, styles.stockBadgeSuccess]}>
@@ -143,7 +147,7 @@ export default function ProductListScreen(): React.JSX.Element {
         return (
           <View style={[styles.stockBadge, styles.stockBadgeWarning]}>
             <Text style={[styles.stockText, styles.stockTextWarning, tabularNumsStyle]}>
-              Stok Menipis: {totalStock} {product.unit_type}
+              Stok Menipis: {totalStock} {unitLabel}
             </Text>
           </View>
         );
@@ -152,7 +156,7 @@ export default function ProductListScreen(): React.JSX.Element {
       return (
         <View style={[styles.stockBadge, styles.stockBadgeSuccess]}>
           <Text style={[styles.stockText, styles.stockTextSuccess, tabularNumsStyle]}>
-            Stok: {totalStock} {product.unit_type}
+            Stok: {totalStock} {unitLabel}
           </Text>
         </View>
       );
@@ -170,7 +174,7 @@ export default function ProductListScreen(): React.JSX.Element {
       return (
         <View style={[styles.stockBadge, styles.stockBadgeWarning]}>
           <Text style={[styles.stockText, styles.stockTextWarning, tabularNumsStyle]}>
-            Stok Menipis: {product.stock_qty} {product.unit_type}
+            Stok Menipis: {product.stock_qty} {unitLabel}
           </Text>
         </View>
       );
@@ -179,7 +183,7 @@ export default function ProductListScreen(): React.JSX.Element {
     return (
       <View style={[styles.stockBadge, styles.stockBadgeSuccess]}>
         <Text style={[styles.stockText, styles.stockTextSuccess, tabularNumsStyle]}>
-          Stok: {product.stock_qty} {product.unit_type}
+          Stok: {product.stock_qty} {unitLabel}
         </Text>
       </View>
     );
@@ -190,23 +194,40 @@ export default function ProductListScreen(): React.JSX.Element {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.header} testID="screen-header">
-        <Text style={styles.title}>Produk</Text>
+        <Text style={styles.title} numberOfLines={1}>
+          Produk
+        </Text>
         <View style={styles.headerActions}>
           <Pressable
             onPress={() => navigation.navigate('CategoryManager')}
+            hitSlop={6}
             style={({ pressed }) => [styles.categoryBtn, pressed && styles.pressedItem]}
             accessibilityRole="button"
             accessibilityLabel="Kelola Kategori"
+            testID="header-category-btn"
           >
-            <Ionicons name="pricetags-outline" size={18} color={colors.card} />
+            <Ionicons
+              name="pricetags-outline"
+              size={headerControl.iconSize}
+              color={colors.card}
+            />
             <Text style={styles.categoryBtnText}>Kategori</Text>
           </Pressable>
-          <Button
-            title="+ Tambah Produk"
-            variant="accent"
+          <Pressable
             onPress={() => navigation.navigate('ProductForm', {})}
-            style={styles.addBtn}
-          />
+            hitSlop={6}
+            style={({ pressed }) => [styles.addBtn, pressed && styles.pressedItem]}
+            accessibilityRole="button"
+            accessibilityLabel="+ Tambah Produk"
+            testID="header-add-product-btn"
+          >
+            <Ionicons
+              name="add"
+              size={headerControl.iconSize}
+              color={colors.card}
+            />
+            <Text style={styles.addBtnText}>Produk</Text>
+          </Pressable>
         </View>
       </View>
 
@@ -369,10 +390,15 @@ export default function ProductListScreen(): React.JSX.Element {
                       <Text style={styles.productName} numberOfLines={2}>
                         {item.name}
                       </Text>
-                      <View style={styles.metaRow}>
-                        <Text style={styles.metaText}>
-                          {item.category_name || 'Tanpa Kategori'} | {item.unit_type}
-                        </Text>
+                      <Text style={styles.metaText} numberOfLines={1}>
+                        {item.category_name || 'Tanpa Kategori'} ·{' '}
+                        {isPackUnit(item.unit_type) && (item.unit_pack_qty ?? 1) > 1
+                          ? `${formatUnitShort(item.unit_type)} · isi ${item.unit_pack_qty}`
+                          : formatUnitShort(item.unit_type)}
+                      </Text>
+                      {renderPrice(item)}
+                      <View style={styles.badgeRow}>
+                        {renderStockBadge(item)}
                         {item.has_variants === 1 && (
                           <View style={styles.variantPill}>
                             <Text style={[styles.variantPillText, tabularNumsStyle]}>
@@ -380,10 +406,6 @@ export default function ProductListScreen(): React.JSX.Element {
                             </Text>
                           </View>
                         )}
-                      </View>
-                      <View style={styles.priceStockRow}>
-                        {renderPrice(item)}
-                        {renderStockBadge(item)}
                       </View>
                     </View>
 
@@ -414,7 +436,6 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: spacing.lg,
@@ -425,28 +446,49 @@ const styles = StyleSheet.create({
   title: {
     ...typography.h1,
     color: colors.card,
+    flexShrink: 1,
   },
   headerActions: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
     gap: spacing.sm,
+    flexShrink: 0,
   },
   categoryBtn: {
-    minHeight: touchTarget.minHeight,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.md,
+    height: headerControl.height,
+    paddingHorizontal: headerControl.paddingHorizontal,
+    borderRadius: headerControl.borderRadius,
     backgroundColor: colors.primaryDark,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: spacing.xs,
   },
   categoryBtnText: {
-    ...typography.bodyBold,
+    fontSize: headerControl.fontSize,
+    fontFamily: fontFamilies.semiBold,
+    fontWeight: '600',
     color: colors.card,
   },
   addBtn: {
-    paddingHorizontal: spacing.md,
+    height: headerControl.height,
+    paddingHorizontal: headerControl.paddingHorizontal,
+    borderRadius: headerControl.borderRadius,
+    backgroundColor: colors.primaryDark,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+  },
+  addBtnText: {
+    fontSize: headerControl.fontSize,
+    fontFamily: fontFamilies.semiBold,
+    fontWeight: '600',
+    color: colors.card,
   },
   searchWrap: {
     flexDirection: 'row',
@@ -558,18 +600,18 @@ const styles = StyleSheet.create({
   },
   productRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     gap: spacing.md,
   },
   thumbnail: {
-    width: 60,
-    height: 60,
+    width: 64,
+    height: 64,
     borderRadius: radius.sm,
     backgroundColor: colors.canvas,
   },
   thumbnailPlaceholder: {
-    width: 60,
-    height: 60,
+    width: 64,
+    height: 64,
     borderRadius: radius.sm,
     backgroundColor: colors.primarySoft,
     alignItems: 'center',
@@ -607,6 +649,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  badgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     flexWrap: 'wrap',
     gap: spacing.xs,
   },

@@ -77,21 +77,29 @@ export function generateReceiptNo(): string {
   const dateKey = getDateKeyYyyymmdd(new Date());
   const prefix = `${RECEIPT_PREFIX}-${dateKey}-`;
 
-  const last = db.getFirstSync<{ receipt_no: string }>(
-    'SELECT receipt_no FROM transactions WHERE receipt_no LIKE ? ORDER BY id DESC LIMIT 1',
+  // Take the highest sequence among all of today's receipts, never just the last row,
+  // so voided/settled/restored rows can never produce a duplicate number.
+  const rows = db.getAllSync<{ receipt_no: string }>(
+    'SELECT receipt_no FROM transactions WHERE receipt_no LIKE ?',
     [`${prefix}%`]
   );
 
-  let nextSeq = 1;
-  if (last?.receipt_no) {
-    const seqStr = last.receipt_no.slice(prefix.length);
-    const parsed = parseInt(seqStr, 10);
-    if (!Number.isNaN(parsed) && parsed >= 1) {
-      nextSeq = parsed + 1;
-    }
+  let maxSeq = 0;
+  for (const row of rows) {
+    if (!row.receipt_no.startsWith(prefix)) continue;
+    const parsed = parseInt(row.receipt_no.slice(prefix.length), 10);
+    if (!Number.isNaN(parsed) && parsed > maxSeq) maxSeq = parsed;
   }
 
-  return `${prefix}${String(nextSeq).padStart(3, '0')}`;
+  let nextSeq = maxSeq + 1;
+  let candidate = `${prefix}${String(nextSeq).padStart(3, '0')}`;
+  while (
+    db.getFirstSync<{ id: number }>('SELECT id FROM transactions WHERE receipt_no = ?', [candidate])
+  ) {
+    nextSeq += 1;
+    candidate = `${prefix}${String(nextSeq).padStart(3, '0')}`;
+  }
+  return candidate;
 }
 
 export function createTransaction(
@@ -126,6 +134,12 @@ export function createTransaction(
     }
 
     const receiptNo = generateReceiptNo();
+    const subtotal = Math.round(input.subtotal);
+    const totalCost = Math.round(input.total_cost);
+    const discountType = 'NONE';
+    const discountValue = 0;
+    const discountAmount = 0;
+    const profitAmount = subtotal - totalCost;
 
     const txRes = db.runSync(
       `INSERT INTO transactions (
@@ -138,15 +152,15 @@ export function createTransaction(
         receiptNo,
         input.customer_id ?? null,
         input.table_no?.trim() || null,
-        Math.round(input.subtotal),
-        input.discount_type,
-        input.discount_value,
-        Math.round(input.discount_amount),
+        subtotal,
+        discountType,
+        discountValue,
+        discountAmount,
         input.tax_rate,
         Math.round(input.tax_amount),
         Math.round(input.total_amount),
-        Math.round(input.total_cost),
-        Math.round(input.profit_amount),
+        totalCost,
+        profitAmount,
         input.payment_method,
         input.payment_note?.trim() || null,
         paidAmount,

@@ -105,6 +105,15 @@ export const touchTarget = {
   minWidth: 48,
 } as const;
 
+export const headerControl = {
+  height: 36,
+  minWidth: 36,
+  paddingHorizontal: 10,
+  iconSize: 16,
+  fontSize: 12,
+  borderRadius: radius.sm,
+} as const;
+
 export const theme = {
   colors,
   fontFamilies,
@@ -113,6 +122,7 @@ export const theme = {
   spacing,
   radius,
   touchTarget,
+  headerControl,
 } as const;
 
 export type Theme = typeof theme;

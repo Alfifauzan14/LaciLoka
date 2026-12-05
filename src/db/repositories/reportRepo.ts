@@ -235,7 +235,6 @@ export function getReportSummary(startDate: string, endDate: string): ReportSumm
     revenue: number | null;
     total_cost: number | null;
     profit: number | null;
-    total_discount: number | null;
     total_tax: number | null;
     tx_count: number;
     cash_total: number | null;
@@ -246,7 +245,6 @@ export function getReportSummary(startDate: string, endDate: string): ReportSumm
        COALESCE(SUM(total_amount), 0) AS revenue,
        COALESCE(SUM(total_cost), 0) AS total_cost,
        COALESCE(SUM(profit_amount), 0) AS profit,
-       COALESCE(SUM(discount_amount), 0) AS total_discount,
        COALESCE(SUM(tax_amount), 0) AS total_tax,
        COUNT(*) AS tx_count,
        COALESCE(SUM(CASE WHEN payment_method = 'CASH' THEN total_amount ELSE 0 END), 0) AS cash_total,
@@ -261,7 +259,7 @@ export function getReportSummary(startDate: string, endDate: string): ReportSumm
     revenue: row?.revenue ?? 0,
     totalCost: row?.total_cost ?? 0,
     profit: row?.profit ?? 0,
-    totalDiscount: row?.total_discount ?? 0,
+    totalDiscount: 0,
     totalTax: row?.total_tax ?? 0,
     txCount: row?.tx_count ?? 0,
     cashTotal: row?.cash_total ?? 0,

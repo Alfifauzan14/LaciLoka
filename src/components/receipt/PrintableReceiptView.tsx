@@ -6,6 +6,7 @@ import {
   tabularNumsStyle,
   typography,
 } from '../../constants/theme';
+import { formatUnitShort } from '../../constants/units';
 import type {
   PaymentMethod,
   StoreSettings,
@@ -94,7 +95,7 @@ export const PrintableReceiptView: React.FC<PrintableReceiptViewProps> = ({
             <Text style={styles.itemTitle}>{title}</Text>
             <View style={styles.row}>
               <Text style={[styles.itemQty, tabularNumsStyle]}>
-                {item.qty} {item.unit_type} x {formatRupiah(item.unit_price, false)}
+                {item.qty} {formatUnitShort(item.unit_type)} x {formatRupiah(item.unit_price, false)}
               </Text>
               <Text style={[styles.itemSubtotal, tabularNumsStyle]}>
                 {formatRupiah(item.subtotal, false)}
@@ -112,15 +113,6 @@ export const PrintableReceiptView: React.FC<PrintableReceiptViewProps> = ({
           {formatRupiah(tx.subtotal)}
         </Text>
       </View>
-
-      {tx.discount_amount > 0 ? (
-        <View style={styles.row}>
-          <Text style={styles.summaryLabel}>Diskon</Text>
-          <Text style={[styles.summaryValue, tabularNumsStyle]}>
-            -{formatRupiah(tx.discount_amount)}
-          </Text>
-        </View>
-      ) : null}
 
       {tx.tax_amount > 0 ? (
         <View style={styles.row}>

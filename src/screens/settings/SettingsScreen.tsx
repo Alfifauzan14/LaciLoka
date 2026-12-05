@@ -15,7 +15,7 @@ import { useFocusEffect, useNavigation, type NavigationProp } from '@react-navig
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Card, Input, Modal } from '../../components/common';
-import { TRIAL_TX_LIMIT } from '../../constants/config';
+import { PIN_LENGTH, TRIAL_TX_LIMIT } from '../../constants/config';
 import {
   colors,
   radius,
@@ -24,7 +24,13 @@ import {
   typography,
 } from '../../constants/theme';
 import { getTransactionCount } from '../../db/repositories/transactionRepo';
-import { hashPin, verifyPinCode } from '../../services/licenseService';
+import {
+  generateRecoveryCode,
+  hashPin,
+  hashRecoveryCode,
+  isValidSixDigitPin,
+  verifyPinCode,
+} from '../../services/pinService';
 import { showToast } from '../../store/useFeedbackStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import {
@@ -34,7 +40,7 @@ import {
 } from '../../utils/inputSanitizer';
 
 type NavParams = Record<string, object | undefined>;
-type PinModalMode = 'enable' | 'disable' | 'change';
+type PinModalMode = 'enable' | 'disable' | 'change' | 'regenerate_recovery';
 
 interface NativeFileSystemLegacy {
   documentDirectory: string | null;
@@ -91,6 +97,12 @@ export default function SettingsScreen(): React.JSX.Element {
   const [pinConfirm, setPinConfirm] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
   const [savingPin, setSavingPin] = useState(false);
+
+  const [recoveryModalOpen, setRecoveryModalOpen] = useState(false);
+  const [generatedRecoveryCode, setGeneratedRecoveryCode] = useState('');
+  const [recoveryModalContext, setRecoveryModalContext] = useState<
+    'enable' | 'change' | 'regenerate'
+  >('enable');
 
   useFocusEffect(
     useCallback(() => {
@@ -249,10 +261,14 @@ export default function SettingsScreen(): React.JSX.Element {
   const handleConfirmPin = async () => {
     setPinError(null);
 
-    if (pinModalMode === 'disable' || pinModalMode === 'change') {
-      const cleanCurrent = sanitizePinInput(currentPinInput);
-      if (cleanCurrent.length < 4) {
-        const msg = 'Masukkan PIN saat ini yang valid.';
+    if (
+      pinModalMode === 'disable' ||
+      pinModalMode === 'change' ||
+      pinModalMode === 'regenerate_recovery'
+    ) {
+      const cleanCurrent = sanitizePinInput(currentPinInput, PIN_LENGTH);
+      if (!isValidSixDigitPin(cleanCurrent)) {
+        const msg = `Masukkan PIN saat ini tepat ${PIN_LENGTH} digit angka.`;
         setPinError(msg);
         showToast('error', 'PIN Tidak Valid', msg);
         return;
@@ -261,16 +277,42 @@ export default function SettingsScreen(): React.JSX.Element {
       try {
         const isValid = await verifyPinCode(cleanCurrent, settings?.pin_hash ?? null);
         if (!isValid) {
-          const msg = 'PIN saat ini salah. Periksa kembali PIN Anda.';
+          const msg = 'PIN saat ini salah. Periksa kembali PIN 6 angka Anda.';
           setPinError(msg);
           showToast('error', 'PIN Salah', msg);
           return;
         }
 
         if (pinModalMode === 'disable') {
-          updateSettings({ pin_enabled: 0, pin_hash: null });
+          updateSettings({
+            pin_enabled: 0,
+            pin_hash: null,
+            pin_recovery_hash: null,
+            pin_failed_attempts: 0,
+            pin_locked_until: 0,
+          });
           setPinModalOpen(false);
           showToast('success', 'PIN Dinonaktifkan', 'Kunci PIN keamanan telah dimatikan.');
+          return;
+        }
+
+        if (pinModalMode === 'regenerate_recovery') {
+          const freshCode = generateRecoveryCode();
+          const recoveryHash = await hashRecoveryCode(freshCode);
+          updateSettings({
+            pin_recovery_hash: recoveryHash,
+            pin_failed_attempts: 0,
+            pin_locked_until: 0,
+          });
+          setPinModalOpen(false);
+          setGeneratedRecoveryCode(freshCode);
+          setRecoveryModalContext('regenerate');
+          setRecoveryModalOpen(true);
+          showToast(
+            'success',
+            'Kode Pemulihan Diperbarui',
+            'Kode Pemulihan lama sudah diganti. Catat kode baru Anda.'
+          );
           return;
         }
       } catch {
@@ -283,15 +325,15 @@ export default function SettingsScreen(): React.JSX.Element {
       }
     }
 
-    const cleanPin = sanitizePinInput(pinInput);
-    if (cleanPin.length < 4 || cleanPin.length > 6) {
+    const cleanPin = sanitizePinInput(pinInput, PIN_LENGTH);
+    if (!isValidSixDigitPin(cleanPin)) {
       setSavingPin(false);
-      const msg = 'PIN baru harus terdiri dari 4 hingga 6 digit angka.';
+      const msg = `PIN baru harus terdiri dari tepat ${PIN_LENGTH} digit angka.`;
       setPinError(msg);
       showToast('error', 'PIN Tidak Valid', msg);
       return;
     }
-    if (cleanPin !== sanitizePinInput(pinConfirm)) {
+    if (cleanPin !== sanitizePinInput(pinConfirm, PIN_LENGTH)) {
       setSavingPin(false);
       const msg = 'Konfirmasi PIN baru tidak sama.';
       setPinError(msg);
@@ -302,14 +344,26 @@ export default function SettingsScreen(): React.JSX.Element {
     setSavingPin(true);
     try {
       const hashed = await hashPin(cleanPin);
-      updateSettings({ pin_enabled: 1, pin_hash: hashed });
+      const freshCode = generateRecoveryCode();
+      const recoveryHash = await hashRecoveryCode(freshCode);
+
+      updateSettings({
+        pin_enabled: 1,
+        pin_hash: hashed,
+        pin_recovery_hash: recoveryHash,
+        pin_failed_attempts: 0,
+        pin_locked_until: 0,
+      });
       setPinModalOpen(false);
+      setGeneratedRecoveryCode(freshCode);
+      setRecoveryModalContext(pinModalMode === 'change' ? 'change' : 'enable');
+      setRecoveryModalOpen(true);
       showToast(
         'success',
         pinModalMode === 'change' ? 'PIN Diperbarui' : 'PIN Aktif',
         pinModalMode === 'change'
-          ? 'PIN keamanan baru berhasil disimpan.'
-          : 'PIN keamanan berhasil diaktifkan.'
+          ? 'PIN 6 angka baru disimpan. Catat Kode Pemulihan baru Anda.'
+          : 'PIN 6 angka aktif. Catat Kode Pemulihan Anda di tempat aman.'
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Gagal menyimpan PIN.';
@@ -325,17 +379,21 @@ export default function SettingsScreen(): React.JSX.Element {
 
   const pinModalTitle =
     pinModalMode === 'disable'
-      ? 'Verifikasi untuk Nonaktifkan PIN'
+      ? 'Verifikasi Nonaktifkan PIN'
       : pinModalMode === 'change'
-        ? 'Ubah PIN Keamanan'
-        : 'Atur PIN Keamanan';
+        ? 'Ubah PIN Keamanan (6 Angka)'
+        : pinModalMode === 'regenerate_recovery'
+          ? 'Buat Ulang Kode Pemulihan'
+          : 'Atur PIN Keamanan (6 Angka)';
 
   const pinSubmitLabel =
     pinModalMode === 'disable'
       ? 'Nonaktifkan PIN'
       : pinModalMode === 'change'
         ? 'Simpan PIN Baru'
-        : 'Aktifkan PIN';
+        : pinModalMode === 'regenerate_recovery'
+          ? 'Buat Kode Baru'
+          : 'Aktifkan PIN';
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -532,7 +590,7 @@ export default function SettingsScreen(): React.JSX.Element {
               <View style={styles.flex1}>
                 <Text style={styles.toggleTitle}>PIN Keamanan</Text>
                 <Text style={styles.toggleSub}>
-                  Kunci aplikasi dengan PIN 4-6 digit saat dibuka
+                  Kunci aplikasi dengan PIN 6 angka saat dibuka
                 </Text>
               </View>
               <Switch
@@ -543,11 +601,20 @@ export default function SettingsScreen(): React.JSX.Element {
               />
             </View>
             {settings?.pin_enabled === 1 && (
-              <Button
-                title="Ubah PIN"
-                variant="outline"
-                onPress={() => openPinModal('change')}
-              />
+              <View style={styles.pinActionsGroup}>
+                <Button
+                  title="Ubah PIN"
+                  variant="outline"
+                  onPress={() => openPinModal('change')}
+                  testID="change-pin-btn"
+                />
+                <Button
+                  title="Buat Ulang Kode Pemulihan"
+                  variant="secondary"
+                  onPress={() => openPinModal('regenerate_recovery')}
+                  testID="regenerate-recovery-btn"
+                />
+              </View>
             )}
 
             <View style={styles.divider} />
@@ -705,48 +772,61 @@ export default function SettingsScreen(): React.JSX.Element {
           setPinModalOpen(false);
         }}
         title={pinModalTitle}
+        testID="pin-settings-modal"
       >
         <View style={styles.modalBody}>
-          {(pinModalMode === 'disable' || pinModalMode === 'change') && (
+          {pinModalMode === 'regenerate_recovery' ? (
+            <Text style={styles.modalHint}>
+              Masukkan PIN 6 angka saat ini untuk membuat Kode Pemulihan 8 karakter baru.
+              Kode Pemulihan lama tidak akan berlaku lagi.
+            </Text>
+          ) : null}
+
+          {(pinModalMode === 'disable' ||
+            pinModalMode === 'change' ||
+            pinModalMode === 'regenerate_recovery') && (
             <Input
-              label="PIN Saat Ini"
+              label="PIN Saat Ini (6 Angka)"
               value={currentPinInput}
               onChangeText={(text) => {
-                setCurrentPinInput(sanitizePinInput(text));
+                setCurrentPinInput(sanitizePinInput(text, PIN_LENGTH));
                 if (pinError) setPinError(null);
               }}
               keyboardType="numeric"
               secureTextEntry
-              maxLength={6}
-              placeholder="Masukkan PIN saat ini"
+              maxLength={PIN_LENGTH}
+              placeholder="Masukkan 6 angka PIN saat ini"
+              testID="settings-current-pin-input"
             />
           )}
 
           {(pinModalMode === 'enable' || pinModalMode === 'change') && (
             <>
               <Input
-                label="PIN Baru (4-6 Digit Angka)"
+                label="PIN Baru (6 Angka)"
                 value={pinInput}
                 onChangeText={(text) => {
-                  setPinInput(sanitizePinInput(text));
+                  setPinInput(sanitizePinInput(text, PIN_LENGTH));
                   if (pinError) setPinError(null);
                 }}
                 keyboardType="numeric"
                 secureTextEntry
-                maxLength={6}
-                placeholder="Contoh: 1234"
+                maxLength={PIN_LENGTH}
+                placeholder="Contoh: 123456"
+                testID="settings-new-pin-input"
               />
               <Input
-                label="Ulangi PIN Baru"
+                label="Konfirmasi PIN Baru (6 Angka)"
                 value={pinConfirm}
                 onChangeText={(text) => {
-                  setPinConfirm(sanitizePinInput(text));
+                  setPinConfirm(sanitizePinInput(text, PIN_LENGTH));
                   if (pinError) setPinError(null);
                 }}
                 keyboardType="numeric"
                 secureTextEntry
-                maxLength={6}
-                placeholder="Ketik ulang PIN baru"
+                maxLength={PIN_LENGTH}
+                placeholder="Ketik ulang 6 angka PIN baru"
+                testID="settings-confirm-pin-input"
               />
             </>
           )}
@@ -773,8 +853,51 @@ export default function SettingsScreen(): React.JSX.Element {
               onPress={() => void handleConfirmPin()}
               loading={savingPin}
               style={styles.flex1}
+              testID="settings-pin-submit-btn"
             />
           </View>
+        </View>
+      </Modal>
+
+      <Modal
+        visible={recoveryModalOpen}
+        onClose={() => undefined}
+        title="Kode Pemulihan PIN"
+        showCloseButton={false}
+        closeOnBackdropPress={false}
+        testID="recovery-code-modal"
+      >
+        <View style={styles.modalBody}>
+          <View style={styles.recoveryWarnBox}>
+            <Ionicons name="key-outline" size={20} color={colors.warningText} />
+            <Text style={styles.recoveryWarnText}>
+              {recoveryModalContext === 'regenerate'
+                ? 'Kode Pemulihan baru berhasil dibuat dan kode lama sudah tidak berlaku. Catat kode ini di tempat aman.'
+                : 'Catat kode ini di tempat aman. Kode ini satu-satunya cara mereset PIN secara offline jika Anda lupa.'}
+            </Text>
+          </View>
+
+          <View style={styles.recoveryCodeCard}>
+            <Text style={styles.recoveryCodeCaption}>KODE PEMULIHAN 8 KARAKTER</Text>
+            <Text
+              style={[styles.recoveryCodeText, tabularNumsStyle]}
+              selectable
+              testID="generated-recovery-code"
+            >
+              {generatedRecoveryCode}
+            </Text>
+          </View>
+
+          <Button
+            title="Saya Sudah Mencatat"
+            variant="primary"
+            onPress={() => {
+              setRecoveryModalOpen(false);
+              setGeneratedRecoveryCode('');
+            }}
+            fullWidth
+            testID="ack-recovery-code-btn"
+          />
         </View>
       </Modal>
     </SafeAreaView>
@@ -927,6 +1050,46 @@ const styles = StyleSheet.create({
   },
   modalBody: {
     gap: spacing.md,
+  },
+  modalHint: {
+    ...typography.body,
+    color: colors.textSecondary,
+  },
+  pinActionsGroup: {
+    gap: spacing.sm,
+  },
+  recoveryWarnBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    backgroundColor: colors.warningSoft,
+    borderRadius: radius.sm,
+    padding: spacing.md,
+  },
+  recoveryWarnText: {
+    ...typography.caption,
+    color: colors.warningText,
+    flex: 1,
+  },
+  recoveryCodeCard: {
+    backgroundColor: colors.primarySoft,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    borderRadius: radius.md,
+    paddingVertical: spacing.lg,
+    paddingHorizontal: spacing.md,
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  recoveryCodeCaption: {
+    ...typography.caption,
+    color: colors.primaryDark,
+    fontWeight: '700',
+  },
+  recoveryCodeText: {
+    ...typography.display,
+    color: colors.primaryDark,
+    letterSpacing: 2,
   },
   inlineErrorBox: {
     backgroundColor: colors.dangerSoft,

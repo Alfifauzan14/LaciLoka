@@ -1,4 +1,5 @@
-import { getDb } from './database';
+import { Platform } from 'react-native';
+import { getDb, type DbAdapter } from './database';
 
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS store_settings (
@@ -15,6 +16,9 @@ CREATE TABLE IF NOT EXISTS store_settings (
     ppn_rate            REAL    NOT NULL DEFAULT 11.0 CHECK (ppn_rate >= 0 AND ppn_rate <= 100),
     pin_enabled         INTEGER NOT NULL DEFAULT 0 CHECK (pin_enabled IN (0, 1)),
     pin_hash            TEXT    DEFAULT NULL,
+    pin_recovery_hash   TEXT    DEFAULT NULL,
+    pin_failed_attempts INTEGER NOT NULL DEFAULT 0,
+    pin_locked_until    INTEGER NOT NULL DEFAULT 0,
     feature_flags_json  TEXT    NOT NULL DEFAULT '{"trackStock":true,"enableCustomers":true,"enableWeightUnits":true,"enableRestoMode":false}',
     device_id           TEXT    DEFAULT NULL,
     license_key         TEXT    DEFAULT NULL,
@@ -35,7 +39,8 @@ CREATE TABLE IF NOT EXISTS products (
     name                TEXT    NOT NULL,
     barcode             TEXT    DEFAULT NULL,
     image_path          TEXT    DEFAULT NULL,
-    unit_type           TEXT    NOT NULL DEFAULT 'pcs' CHECK (unit_type IN ('pcs', 'porsi', 'kg', 'liter')),
+    unit_type           TEXT    NOT NULL DEFAULT 'pcs',
+    unit_pack_qty       REAL    NOT NULL DEFAULT 1 CHECK (unit_pack_qty > 0),
     cost_price          INTEGER NOT NULL DEFAULT 0 CHECK (cost_price >= 0),
     sell_price          INTEGER NOT NULL DEFAULT 0 CHECK (sell_price >= 0),
     track_stock         INTEGER NOT NULL DEFAULT 0 CHECK (track_stock IN (0, 1)),
@@ -140,6 +145,82 @@ INSERT OR IGNORE INTO categories (name, sort_order) VALUES ('Minuman', 3);
 INSERT OR IGNORE INTO categories (name, sort_order) VALUES ('Sembako', 4);
 `;
 
+function tryAddColumn(db: DbAdapter, table: string, columnDef: string): void {
+  try {
+    db.execSync(`ALTER TABLE ${table} ADD COLUMN ${columnDef};`);
+  } catch {
+    // Column already exists
+  }
+}
+
+function migrateNativeProductsUnitConstraint(db: DbAdapter): void {
+  if (Platform.OS === 'web') return;
+  try {
+    const row = db.getFirstSync<{ sql: string | null }>(
+      "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'products'"
+    );
+    const tableSql = row?.sql ?? '';
+    // Only rebuild if upgrading from v1.0 schema that locked unit_type to 4 values.
+    if (!tableSql.includes("unit_type IN ('pcs'")) {
+      return;
+    }
+
+    db.execSync('PRAGMA foreign_keys = OFF;');
+    try {
+      db.withTransactionSync(() => {
+        db.execSync(`
+          CREATE TABLE products_v2 (
+            id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+            category_id         INTEGER DEFAULT NULL,
+            name                TEXT    NOT NULL,
+            barcode             TEXT    DEFAULT NULL,
+            image_path          TEXT    DEFAULT NULL,
+            unit_type           TEXT    NOT NULL DEFAULT 'pcs',
+            unit_pack_qty       REAL    NOT NULL DEFAULT 1 CHECK (unit_pack_qty > 0),
+            cost_price          INTEGER NOT NULL DEFAULT 0 CHECK (cost_price >= 0),
+            sell_price          INTEGER NOT NULL DEFAULT 0 CHECK (sell_price >= 0),
+            track_stock         INTEGER NOT NULL DEFAULT 0 CHECK (track_stock IN (0, 1)),
+            stock_qty           REAL    NOT NULL DEFAULT 0,
+            min_stock           REAL    NOT NULL DEFAULT 5 CHECK (min_stock >= 0),
+            has_variants        INTEGER NOT NULL DEFAULT 0 CHECK (has_variants IN (0, 1)),
+            is_active           INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+            created_at          TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+            updated_at          TEXT    NOT NULL DEFAULT (datetime('now', 'localtime')),
+            FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL
+          );
+          INSERT INTO products_v2 (
+            id, category_id, name, barcode, image_path, unit_type, unit_pack_qty,
+            cost_price, sell_price, track_stock, stock_qty, min_stock,
+            has_variants, is_active, created_at, updated_at
+          )
+          SELECT
+            id, category_id, name, barcode, image_path, unit_type, 1,
+            cost_price, sell_price, track_stock, stock_qty, min_stock,
+            has_variants, is_active, created_at, updated_at
+          FROM products;
+          DROP TABLE products;
+          ALTER TABLE products_v2 RENAME TO products;
+          CREATE INDEX IF NOT EXISTS idx_products_category ON products(category_id);
+          CREATE INDEX IF NOT EXISTS idx_products_barcode  ON products(barcode);
+          CREATE INDEX IF NOT EXISTS idx_products_active   ON products(is_active, name);
+        `);
+      });
+    } finally {
+      db.execSync('PRAGMA foreign_keys = ON;');
+    }
+  } catch {
+    // Keep existing table intact if inspection fails
+  }
+}
+
+function runIncrementalMigrations(db: DbAdapter): void {
+  tryAddColumn(db, 'store_settings', 'pin_recovery_hash TEXT DEFAULT NULL');
+  tryAddColumn(db, 'store_settings', 'pin_failed_attempts INTEGER NOT NULL DEFAULT 0');
+  tryAddColumn(db, 'store_settings', 'pin_locked_until INTEGER NOT NULL DEFAULT 0');
+  tryAddColumn(db, 'products', 'unit_pack_qty REAL NOT NULL DEFAULT 1');
+  migrateNativeProductsUnitConstraint(db);
+}
+
 let initialized = false;
 
 // Idempotent per app lifecycle; mirrors schema.sql.
@@ -148,6 +229,7 @@ export function initDatabase(): void {
 
   const db = getDb();
   db.execSync(SCHEMA_SQL);
+  runIncrementalMigrations(db);
   initialized = true;
 }
 

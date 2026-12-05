@@ -9,6 +9,7 @@ import {
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -24,18 +25,28 @@ import { BarcodeScannerModal } from '../../components/cashier/BarcodeScannerModa
 import {
   Button,
   Card,
-  HorizontalChipScroll,
   Input,
   Modal,
 } from '../../components/common';
 import {
   colors,
+  fontFamilies,
+  headerControl,
   radius,
   spacing,
   tabularNumsStyle,
   touchTarget,
   typography,
 } from '../../constants/theme';
+import {
+  UNIT_GROUP_LABELS,
+  calculatePackBreakdown,
+  getAvailableUnits,
+  getUnitDefinition,
+  isDecimalUnit,
+  type UnitDefinition,
+  type UnitGroup,
+} from '../../constants/units';
 import {
   createCategory,
   createProduct,
@@ -52,8 +63,10 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 import type { Category, UnitType } from '../../types/models';
 import { formatRupiah } from '../../utils/currency';
 import {
+  formatIntegerWithDots,
+  parseFormattedInteger,
   sanitizeDecimalInput,
-  sanitizeIntegerInput,
+  sanitizeFormattedIntegerInput,
 } from '../../utils/inputSanitizer';
 
 type ProductFormNavProp = NativeStackNavigationProp<RootStackParamList, 'ProductForm'>;
@@ -74,27 +87,34 @@ type BarcodeScanTarget =
   | { type: 'variant'; localKey: string }
   | null;
 
-const UNIT_OPTIONS: Array<{ value: UnitType; label: string }> = [
-  { value: 'pcs', label: 'Pcs' },
-  { value: 'porsi', label: 'Porsi' },
-  { value: 'kg', label: 'Kg' },
-  { value: 'liter', label: 'Liter' },
-];
+const UNIT_GROUP_ORDER: UnitGroup[] = ['umum', 'grosir', 'apotek', 'timbang'];
 
-function parseLocaleNumber(raw: string): number {
-  const cleaned = raw.trim().replace(/,/g, '.');
-  if (!cleaned) return 0;
-  return Number(cleaned);
+function parseStockNumber(raw: string, decimalMode: boolean): number {
+  const trimmed = raw.trim();
+  if (!trimmed) return 0;
+  if (decimalMode) {
+    const cleaned = trimmed.replace(/,/g, '.');
+    const parsed = Number(cleaned);
+    return Number.isFinite(parsed) ? parsed : NaN;
+  }
+  return parseFormattedInteger(trimmed);
 }
 
-function normalizeStockForUnit(raw: string, nextIsWeight: boolean): string {
-  if (!raw.trim()) return '';
-  if (nextIsWeight) {
-    return sanitizeDecimalInput(raw, 3);
+function normalizeStockForUnit(
+  raw: string,
+  prevIsDecimal: boolean,
+  nextIsDecimal: boolean
+): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (nextIsDecimal) {
+    const num = parseStockNumber(trimmed, prevIsDecimal);
+    if (!Number.isFinite(num)) return '';
+    return sanitizeDecimalInput(String(Math.max(0, num)), 3);
   }
-  const parsed = parseLocaleNumber(raw);
-  if (!Number.isFinite(parsed)) return '';
-  return sanitizeIntegerInput(String(Math.max(0, Math.round(parsed))));
+  const num = parseStockNumber(trimmed, prevIsDecimal);
+  if (!Number.isFinite(num)) return '';
+  return formatIntegerWithDots(Math.max(0, Math.round(num)));
 }
 
 async function persistProductImage(sourceUri: string): Promise<string> {
@@ -132,9 +152,13 @@ export default function ProductFormScreen(): React.JSX.Element {
 
   const [name, setName] = useState('');
   const [categoryId, setCategoryId] = useState<number | null>(null);
+  const [categoryDropdownOpen, setCategoryDropdownOpen] = useState(false);
   const [barcode, setBarcode] = useState('');
   const [imagePath, setImagePath] = useState<string | null>(null);
   const [unitType, setUnitType] = useState<UnitType>('pcs');
+  const [unitPackQty, setUnitPackQty] = useState('1');
+  const [unitPickerOpen, setUnitPickerOpen] = useState(false);
+  const [unitSearch, setUnitSearch] = useState('');
   const [costPrice, setCostPrice] = useState('');
   const [sellPrice, setSellPrice] = useState('');
   const [trackStock, setTrackStock] = useState(featureFlags.trackStock);
@@ -152,6 +176,7 @@ export default function ProductFormScreen(): React.JSX.Element {
   const [formError, setFormError] = useState<string | null>(null);
   const [errors, setErrors] = useState<{
     name?: string;
+    unitPackQty?: string;
     costPrice?: string;
     sellPrice?: string;
     stockQty?: string;
@@ -170,16 +195,32 @@ export default function ProductFormScreen(): React.JSX.Element {
         if (!existing) {
           setLoadError('Produk tidak ditemukan.');
         } else {
+          const existingUnitDef = getUnitDefinition(existing.unit_type);
+          const existingIsDecimal = existingUnitDef.isDecimal;
+          const loadedPack =
+            existing.unit_pack_qty && existing.unit_pack_qty > 0
+              ? existing.unit_pack_qty
+              : existingUnitDef.defaultPackQty;
+
           setName(existing.name);
           setCategoryId(existing.category_id);
           setBarcode(existing.barcode ?? '');
           setImagePath(existing.image_path ?? null);
           setUnitType(existing.unit_type);
-          setCostPrice(String(existing.cost_price));
-          setSellPrice(String(existing.sell_price));
+          setUnitPackQty(formatIntegerWithDots(loadedPack));
+          setCostPrice(formatIntegerWithDots(existing.cost_price));
+          setSellPrice(formatIntegerWithDots(existing.sell_price));
           setTrackStock(existing.track_stock === 1);
-          setStockQty(String(existing.stock_qty));
-          setMinStock(String(existing.min_stock));
+          setStockQty(
+            existingIsDecimal
+              ? String(existing.stock_qty)
+              : formatIntegerWithDots(existing.stock_qty)
+          );
+          setMinStock(
+            existingIsDecimal
+              ? String(existing.min_stock)
+              : formatIntegerWithDots(existing.min_stock)
+          );
           setHasVariants(existing.has_variants === 1);
           setVariants(
             (existing.variants ?? []).map((v, idx) => ({
@@ -187,9 +228,11 @@ export default function ProductFormScreen(): React.JSX.Element {
               id: v.id,
               variant_name: v.variant_name,
               barcode: v.barcode ?? '',
-              cost_price: String(v.cost_price),
-              sell_price: String(v.sell_price),
-              stock_qty: String(v.stock_qty),
+              cost_price: formatIntegerWithDots(v.cost_price),
+              sell_price: formatIntegerWithDots(v.sell_price),
+              stock_qty: existingIsDecimal
+                ? String(v.stock_qty)
+                : formatIntegerWithDots(v.stock_qty),
             }))
           );
         }
@@ -206,20 +249,61 @@ export default function ProductFormScreen(): React.JSX.Element {
     loadInitial();
   }, [loadInitial]);
 
+  const currentUnitDef = useMemo(() => getUnitDefinition(unitType), [unitType]);
+  const isWeightUnit = currentUnitDef.isDecimal;
+  const showPackSection = currentUnitDef.isPackUnit;
+
+  const availableUnits = useMemo(
+    () => getAvailableUnits(featureFlags.enableWeightUnits),
+    [featureFlags.enableWeightUnits]
+  );
+
+  const groupedUnits = useMemo(() => {
+    const query = unitSearch.trim().toLowerCase();
+    const filtered = query
+      ? availableUnits.filter(
+          (u) =>
+            u.label.toLowerCase().includes(query) ||
+            u.shortLabel.toLowerCase().includes(query) ||
+            u.value.toLowerCase().includes(query) ||
+            u.groupLabel.toLowerCase().includes(query) ||
+            u.subUnitLabel.toLowerCase().includes(query) ||
+            u.calcHint.toLowerCase().includes(query)
+        )
+      : availableUnits;
+
+    return UNIT_GROUP_ORDER.map((group) => ({
+      group,
+      title: UNIT_GROUP_LABELS[group],
+      items: filtered.filter((u) => u.group === group),
+    })).filter((section) => section.items.length > 0);
+  }, [availableUnits, unitSearch]);
+
+  const selectedCategoryName = useMemo(() => {
+    if (categoryId === null) return 'Tanpa Kategori';
+    return categories.find((c) => c.id === categoryId)?.name ?? 'Tanpa Kategori';
+  }, [categories, categoryId]);
+
   const duplicateProduct = useMemo(() => {
     if (loading) return null;
     return findActiveProductByName(name, productId);
   }, [loading, name, productId]);
 
+  const parsedCostNum = useMemo(() => parseFormattedInteger(costPrice), [costPrice]);
+  const parsedSellNum = useMemo(() => parseFormattedInteger(sellPrice), [sellPrice]);
+  const parsedPackNum = useMemo(() => parseFormattedInteger(unitPackQty), [unitPackQty]);
+
   const marginPreview = useMemo(() => {
-    const costRaw = parseLocaleNumber(costPrice);
-    const sellRaw = parseLocaleNumber(sellPrice);
-    const cost = Number.isFinite(costRaw) ? Math.round(costRaw) : 0;
-    const sell = Number.isFinite(sellRaw) ? Math.round(sellRaw) : 0;
-    const diff = sell - cost;
-    const pct = sell > 0 ? Math.round((diff / sell) * 1000) / 10 : 0;
+    const diff = parsedSellNum - parsedCostNum;
+    const pct = parsedSellNum > 0 ? Math.round((diff / parsedSellNum) * 1000) / 10 : 0;
     return { diff, pct };
-  }, [costPrice, sellPrice]);
+  }, [parsedCostNum, parsedSellNum]);
+
+  const topPackBreakdown = useMemo(() => {
+    if (!showPackSection || parsedPackNum <= 1) return null;
+    if (parsedCostNum <= 0 && parsedSellNum <= 0) return null;
+    return calculatePackBreakdown(parsedCostNum, parsedSellNum, parsedPackNum);
+  }, [parsedCostNum, parsedPackNum, parsedSellNum, showPackSection]);
 
   const pickImageFromGallery = async () => {
     try {
@@ -292,6 +376,7 @@ export default function ProductFormScreen(): React.JSX.Element {
       setCategoryId(created.id);
       setNewCategoryName('');
       setCategoryModalOpen(false);
+      setCategoryDropdownOpen(false);
       showToast(
         'success',
         'Kategori Ditambahkan',
@@ -313,8 +398,8 @@ export default function ProductFormScreen(): React.JSX.Element {
         localKey: `${Date.now()}-${prev.length}`,
         variant_name: '',
         barcode: '',
-        cost_price: costPrice || '0',
-        sell_price: sellPrice || '0',
+        cost_price: costPrice || '',
+        sell_price: sellPrice || '',
         stock_qty: '0',
       },
     ]);
@@ -345,10 +430,39 @@ export default function ProductFormScreen(): React.JSX.Element {
     setScanTarget(null);
   };
 
+  const sanitizeStockInput = (val: string) =>
+    isWeightUnit ? sanitizeDecimalInput(val, 3) : sanitizeFormattedIntegerInput(val, 9);
+
+  const handleSelectUnit = (nextDef: UnitDefinition) => {
+    const prevIsDecimal = isDecimalUnit(unitType);
+    const nextIsDecimal = nextDef.isDecimal;
+
+    setUnitType(nextDef.value);
+    setUnitPackQty(
+      nextDef.isPackUnit ? formatIntegerWithDots(nextDef.defaultPackQty) : '1'
+    );
+    if (errors.unitPackQty) {
+      setErrors((prev) => ({ ...prev, unitPackQty: undefined }));
+    }
+
+    setStockQty((prev) => normalizeStockForUnit(prev, prevIsDecimal, nextIsDecimal));
+    setMinStock((prev) => normalizeStockForUnit(prev, prevIsDecimal, nextIsDecimal));
+    setVariants((prev) =>
+      prev.map((v) => ({
+        ...v,
+        stock_qty: normalizeStockForUnit(v.stock_qty, prevIsDecimal, nextIsDecimal),
+      }))
+    );
+
+    setUnitPickerOpen(false);
+    setUnitSearch('');
+  };
+
   const handleSave = () => {
     setFormError(null);
     const nextErrors: {
       name?: string;
+      unitPackQty?: string;
       costPrice?: string;
       sellPrice?: string;
       stockQty?: string;
@@ -365,28 +479,33 @@ export default function ProductFormScreen(): React.JSX.Element {
       }
     }
 
-    const parsedCost = parseLocaleNumber(costPrice);
-    const parsedSell = parseLocaleNumber(sellPrice);
-    const parsedStock = parseLocaleNumber(stockQty);
-    const parsedMinStock = minStock.trim() === '' ? 5 : parseLocaleNumber(minStock);
-
-    if (!Number.isFinite(parsedCost) || parsedCost < 0) {
-      nextErrors.costPrice = 'Harga modal tidak boleh negatif.';
-    }
-    if (!Number.isFinite(parsedSell) || parsedSell < 0) {
-      nextErrors.sellPrice = 'Harga jual tidak boleh negatif.';
-    } else if (!hasVariants && Math.round(parsedSell) <= 0) {
-      nextErrors.sellPrice = 'Harga jual harus lebih dari Rp 0.';
+    const effectivePackQty = showPackSection ? parseFormattedInteger(unitPackQty) : 1;
+    if (showPackSection && effectivePackQty < 1) {
+      nextErrors.unitPackQty = `Isi per ${currentUnitDef.shortLabel} minimal 1 ${currentUnitDef.subUnitLabel}.`;
     }
 
-    if (trackStock && !hasVariants) {
-      if (!Number.isFinite(parsedStock) || parsedStock < 0) {
-        nextErrors.stockQty = 'Stok saat ini tidak boleh negatif.';
+    const parsedCost = parseFormattedInteger(costPrice);
+    const parsedSell = parseFormattedInteger(sellPrice);
+    const parsedStock = parseStockNumber(stockQty, isWeightUnit);
+    const parsedMinStock =
+      minStock.trim() === '' ? 5 : parseStockNumber(minStock, isWeightUnit);
+
+    if (!hasVariants) {
+      if (parsedCost < 0) {
+        nextErrors.costPrice = 'Harga modal tidak boleh negatif.';
       }
-      if (!Number.isFinite(parsedMinStock) || parsedMinStock < 0) {
-        nextErrors.minStock = 'Batas stok menipis tidak boleh negatif.';
+      if (parsedSell <= 0) {
+        nextErrors.sellPrice = 'Harga jual harus lebih dari Rp 0.';
       }
-    } else if (trackStock && hasVariants) {
+      if (trackStock) {
+        if (!Number.isFinite(parsedStock) || parsedStock < 0) {
+          nextErrors.stockQty = 'Stok saat ini tidak boleh negatif.';
+        }
+        if (!Number.isFinite(parsedMinStock) || parsedMinStock < 0) {
+          nextErrors.minStock = 'Batas stok menipis tidak boleh negatif.';
+        }
+      }
+    } else if (trackStock) {
       if (!Number.isFinite(parsedMinStock) || parsedMinStock < 0) {
         nextErrors.minStock = 'Batas stok menipis tidak boleh negatif.';
       }
@@ -395,6 +514,7 @@ export default function ProductFormScreen(): React.JSX.Element {
     setErrors(nextErrors);
     const firstError =
       nextErrors.name ??
+      nextErrors.unitPackQty ??
       nextErrors.costPrice ??
       nextErrors.sellPrice ??
       nextErrors.stockQty ??
@@ -459,16 +579,16 @@ export default function ProductFormScreen(): React.JSX.Element {
           seenBarcodes.add(vBarcode);
         }
 
-        const vCost = parseLocaleNumber(v.cost_price);
-        const vSell = parseLocaleNumber(v.sell_price);
-        const vStock = parseLocaleNumber(v.stock_qty);
-        if (!Number.isFinite(vCost) || vCost < 0) {
+        const vCost = parseFormattedInteger(v.cost_price);
+        const vSell = parseFormattedInteger(v.sell_price);
+        const vStock = parseStockNumber(v.stock_qty, isWeightUnit);
+        if (vCost < 0) {
           const msg = `HPP Varian "${trimmedVariant}" tidak boleh negatif.`;
           setFormError(msg);
           showToast('error', 'Periksa Data Produk', msg);
           return;
         }
-        if (!Number.isFinite(vSell) || Math.round(vSell) <= 0) {
+        if (vSell <= 0) {
           const msg = `Harga jual Varian "${trimmedVariant}" harus lebih dari Rp 0.`;
           setFormError(msg);
           showToast('error', 'Periksa Data Produk', msg);
@@ -485,23 +605,29 @@ export default function ProductFormScreen(): React.JSX.Element {
           id: v.id,
           variant_name: trimmedVariant,
           barcode: vBarcode || null,
-          cost_price: Math.round(vCost),
-          sell_price: Math.round(vSell),
+          cost_price: vCost,
+          sell_price: vSell,
           stock_qty: Number.isFinite(vStock) ? Math.max(0, vStock) : 0,
           is_active: 1,
         });
       }
     }
 
-    const baseSellPrice =
-      hasVariants && Math.round(parsedSell) <= 0 && normalizedVariants.length > 0
-        ? Math.min(...normalizedVariants.map((v) => v.sell_price))
-        : Math.round(parsedSell);
+    let baseSellPrice = parsedSell;
+    let baseCostPrice = parsedCost;
+    let baseStockQty = Number.isFinite(parsedStock) ? Math.max(0, parsedStock) : 0;
 
-    const baseCostPrice =
-      hasVariants && Math.round(parsedCost) <= 0 && normalizedVariants.length > 0
-        ? Math.min(...normalizedVariants.map((v) => v.cost_price))
-        : Math.round(parsedCost);
+    if (hasVariants && normalizedVariants.length > 0) {
+      const cheapest = normalizedVariants.reduce((best, cur) =>
+        cur.sell_price < best.sell_price ? cur : best
+      );
+      baseSellPrice = cheapest.sell_price;
+      baseCostPrice = cheapest.cost_price;
+      baseStockQty =
+        Math.round(
+          normalizedVariants.reduce((sum, item) => sum + item.stock_qty, 0) * 1000
+        ) / 1000;
+    }
 
     setSaving(true);
     try {
@@ -511,10 +637,11 @@ export default function ProductFormScreen(): React.JSX.Element {
         barcode: barcode.trim() || null,
         image_path: imagePath,
         unit_type: unitType,
+        unit_pack_qty: showPackSection ? effectivePackQty : 1,
         cost_price: baseCostPrice,
         sell_price: baseSellPrice,
         track_stock: (trackStock ? 1 : 0) as 0 | 1,
-        stock_qty: Number.isFinite(parsedStock) ? parsedStock : 0,
+        stock_qty: baseStockQty,
         min_stock: Number.isFinite(parsedMinStock) ? parsedMinStock : 5,
         has_variants: (hasVariants ? 1 : 0) as 0 | 1,
         variants: normalizedVariants,
@@ -569,27 +696,6 @@ export default function ProductFormScreen(): React.JSX.Element {
     });
   };
 
-  const availableUnits = featureFlags.enableWeightUnits
-    ? UNIT_OPTIONS
-    : UNIT_OPTIONS.filter((u) => u.value === 'pcs' || u.value === 'porsi');
-
-  const isWeightUnit = unitType === 'kg' || unitType === 'liter';
-  const sanitizeStockInput = (val: string) =>
-    isWeightUnit ? sanitizeDecimalInput(val, 3) : sanitizeIntegerInput(val);
-
-  const handleSelectUnit = (nextUnit: UnitType) => {
-    setUnitType(nextUnit);
-    const nextIsWeight = nextUnit === 'kg' || nextUnit === 'liter';
-    setStockQty((prev) => normalizeStockForUnit(prev, nextIsWeight));
-    setMinStock((prev) => normalizeStockForUnit(prev, nextIsWeight));
-    setVariants((prev) =>
-      prev.map((v) => ({
-        ...v,
-        stock_qty: normalizeStockForUnit(v.stock_qty, nextIsWeight),
-      }))
-    );
-  };
-
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <KeyboardAvoidingView
@@ -599,23 +705,29 @@ export default function ProductFormScreen(): React.JSX.Element {
         <View style={styles.header} testID="screen-header">
           <Pressable
             onPress={() => navigation.goBack()}
-            style={styles.backBtn}
+            hitSlop={6}
+            style={({ pressed }) => [styles.headerIconBtn, pressed && styles.pressed]}
             accessibilityRole="button"
             accessibilityLabel="Kembali"
           >
-            <Ionicons name="arrow-back" size={22} color={colors.card} />
+            <Ionicons name="arrow-back" size={headerControl.iconSize} color={colors.card} />
           </Pressable>
-          <Text style={styles.title}>
+          <Text style={styles.title} numberOfLines={1}>
             {isEditing ? 'Ubah Produk' : 'Tambah Produk'}
           </Text>
           {isEditing ? (
             <Pressable
               onPress={handleDelete}
-              style={({ pressed }) => [styles.deleteIconBtn, pressed && styles.pressed]}
+              hitSlop={6}
+              style={({ pressed }) => [styles.headerIconBtn, pressed && styles.pressed]}
               accessibilityRole="button"
               accessibilityLabel="Hapus produk"
             >
-              <Ionicons name="trash-outline" size={20} color={colors.dangerLight} />
+              <Ionicons
+                name="trash-outline"
+                size={headerControl.iconSize}
+                color={colors.dangerLight}
+              />
             </Pressable>
           ) : (
             <View style={styles.headerSpacer} />
@@ -720,55 +832,127 @@ export default function ProductFormScreen(): React.JSX.Element {
                   </View>
                 ) : null}
 
-                <View style={styles.fieldHeaderRow}>
+                <View style={styles.fieldGroup}>
                   <Text style={styles.fieldLabel}>Kategori</Text>
                   <Pressable
-                    onPress={() => {
-                      setNewCategoryName('');
-                      setCategoryError(null);
-                      setCategoryModalOpen(true);
-                    }}
+                    onPress={() => setCategoryDropdownOpen((prev) => !prev)}
+                    testID="category-dropdown-trigger"
                     accessibilityRole="button"
-                    accessibilityLabel="Tambah Kategori Baru"
-                    style={({ pressed }) => [styles.inlineAddCatBtn, pressed && styles.pressed]}
-                  >
-                    <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
-                    <Text style={styles.inlineAddCatText}>+ Kategori</Text>
-                  </Pressable>
-                </View>
-                <HorizontalChipScroll contentContainerStyle={styles.chipRow}>
-                  <Pressable
-                    onPress={() => setCategoryId(null)}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: categoryId === null }}
-                    style={[styles.chip, categoryId === null && styles.chipActive]}
+                    accessibilityLabel={`Pilih Kategori: ${selectedCategoryName}`}
+                    accessibilityState={{ expanded: categoryDropdownOpen }}
+                    style={({ pressed }) => [
+                      styles.selectTrigger,
+                      categoryDropdownOpen && styles.selectTriggerActive,
+                      pressed && styles.pressed,
+                    ]}
                   >
                     <Text
                       style={[
-                        styles.chipText,
-                        categoryId === null && styles.chipTextActive,
+                        styles.selectValue,
+                        categoryId === null && styles.selectPlaceholder,
                       ]}
+                      numberOfLines={1}
                     >
-                      Tanpa Kategori
+                      {selectedCategoryName}
                     </Text>
+                    <Ionicons
+                      name={categoryDropdownOpen ? 'chevron-up' : 'chevron-down'}
+                      size={18}
+                      color={colors.textSecondary}
+                    />
                   </Pressable>
-                  {categories.map((c) => {
-                    const active = categoryId === c.id;
-                    return (
-                      <Pressable
-                        key={c.id}
-                        onPress={() => setCategoryId(c.id)}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: active }}
-                        style={[styles.chip, active && styles.chipActive]}
+
+                  {categoryDropdownOpen ? (
+                    <View style={styles.dropdownPanel} testID="category-dropdown-list">
+                      <ScrollView
+                        style={styles.dropdownScroll}
+                        nestedScrollEnabled
+                        keyboardShouldPersistTaps="handled"
                       >
-                        <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                          {c.name}
-                        </Text>
+                        <Pressable
+                          onPress={() => {
+                            setCategoryId(null);
+                            setCategoryDropdownOpen(false);
+                          }}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: categoryId === null }}
+                          style={({ pressed }) => [
+                            styles.dropdownOption,
+                            categoryId === null && styles.dropdownOptionActive,
+                            pressed && styles.pressed,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.dropdownOptionText,
+                              categoryId === null && styles.dropdownOptionTextActive,
+                            ]}
+                          >
+                            Tanpa Kategori
+                          </Text>
+                          {categoryId === null ? (
+                            <Ionicons name="checkmark" size={18} color={colors.primary} />
+                          ) : null}
+                        </Pressable>
+
+                        {categories.map((cat) => {
+                          const active = categoryId === cat.id;
+                          return (
+                            <Pressable
+                              key={cat.id}
+                              onPress={() => {
+                                setCategoryId(cat.id);
+                                setCategoryDropdownOpen(false);
+                              }}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: active }}
+                              style={({ pressed }) => [
+                                styles.dropdownOption,
+                                active && styles.dropdownOptionActive,
+                                pressed && styles.pressed,
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.dropdownOptionText,
+                                  active && styles.dropdownOptionTextActive,
+                                ]}
+                              >
+                                {cat.name}
+                              </Text>
+                              {active ? (
+                                <Ionicons name="checkmark" size={18} color={colors.primary} />
+                              ) : null}
+                            </Pressable>
+                          );
+                        })}
+                      </ScrollView>
+
+                      <Pressable
+                        onPress={() => {
+                          setCategoryDropdownOpen(false);
+                          setNewCategoryName('');
+                          setCategoryError(null);
+                          setCategoryModalOpen(true);
+                        }}
+                        testID="category-dropdown-add-btn"
+                        accessibilityRole="button"
+                        accessibilityLabel="Tambah Kategori Baru"
+                        style={({ pressed }) => [
+                          styles.dropdownAddAction,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <Ionicons
+                          name="add-circle-outline"
+                          size={18}
+                          color={colors.primary}
+                        />
+                        <Text style={styles.dropdownAddActionText}>+ Tambah Kategori Baru</Text>
                       </Pressable>
-                    );
-                  })}
-                </HorizontalChipScroll>
+                    </View>
+                  ) : null}
+                </View>
 
                 <View style={styles.barcodeRow}>
                   <View style={styles.flex1}>
@@ -789,80 +973,136 @@ export default function ProductFormScreen(): React.JSX.Element {
                   </Pressable>
                 </View>
 
-                <Text style={styles.fieldLabel}>Satuan</Text>
-                <View style={styles.unitRow}>
-                  {availableUnits.map((u) => {
-                    const active = unitType === u.value;
-                    return (
-                      <Pressable
-                        key={u.value}
-                        onPress={() => handleSelectUnit(u.value)}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: active }}
-                        style={[styles.unitBtn, active && styles.unitBtnActive]}
-                      >
-                        <Text
-                          style={[styles.unitBtnText, active && styles.unitBtnTextActive]}
-                        >
-                          {u.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </Card>
-
-              <Card style={styles.sectionCard}>
-                <Text style={styles.sectionTitle}>Harga & Margin Laba</Text>
-                <View style={styles.twoCol}>
-                  <View style={styles.flex1}>
-                    <Input
-                      label="Harga Modal (HPP)"
-                      value={costPrice}
-                      onChangeText={(val) => {
-                        setCostPrice(sanitizeIntegerInput(val));
-                        if (errors.costPrice) {
-                          setErrors((prev) => ({ ...prev, costPrice: undefined }));
-                        }
-                      }}
-                      keyboardType="numeric"
-                      placeholder="0"
-                      error={errors.costPrice}
-                    />
-                  </View>
-                  <View style={styles.flex1}>
-                    <Input
-                      label="Harga Jual *"
-                      value={sellPrice}
-                      onChangeText={(val) => {
-                        setSellPrice(sanitizeIntegerInput(val));
-                        if (errors.sellPrice) {
-                          setErrors((prev) => ({ ...prev, sellPrice: undefined }));
-                        }
-                      }}
-                      keyboardType="numeric"
-                      placeholder="0"
-                      error={errors.sellPrice}
-                    />
-                  </View>
-                </View>
-
-                <View style={styles.marginBox}>
-                  <Text style={styles.marginLabel}>Estimasi Laba per {unitType}:</Text>
-                  <Text
-                    style={[
-                      styles.marginValue,
-                      tabularNumsStyle,
-                      {
-                        color:
-                          marginPreview.diff >= 0 ? colors.successText : colors.dangerText,
-                      },
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>Satuan</Text>
+                  <Pressable
+                    onPress={() => {
+                      setUnitSearch('');
+                      setUnitPickerOpen(true);
+                    }}
+                    testID="unit-picker-trigger"
+                    accessibilityRole="button"
+                    accessibilityLabel={`Pilih Satuan: ${currentUnitDef.label}`}
+                    style={({ pressed }) => [
+                      styles.selectTrigger,
+                      pressed && styles.pressed,
                     ]}
                   >
-                    {formatRupiah(marginPreview.diff)} ({marginPreview.pct}%)
-                  </Text>
+                    <View style={styles.unitTriggerLeft}>
+                      <Text style={styles.selectValue} numberOfLines={1}>
+                        {currentUnitDef.label}
+                      </Text>
+                      <View style={styles.unitGroupPill}>
+                        <Text style={styles.unitGroupPillText}>
+                          {currentUnitDef.groupLabel}
+                        </Text>
+                      </View>
+                    </View>
+                    <Ionicons name="chevron-down" size={18} color={colors.textSecondary} />
+                  </Pressable>
+                  <Text style={styles.unitHintText}>{currentUnitDef.calcHint}</Text>
                 </View>
+
+                {showPackSection ? (
+                  <Input
+                    label={`Isi per ${currentUnitDef.shortLabel} (${currentUnitDef.subUnitLabel}) *`}
+                    value={unitPackQty}
+                    onChangeText={(val) => {
+                      setUnitPackQty(sanitizeFormattedIntegerInput(val, 6));
+                      if (errors.unitPackQty) {
+                        setErrors((prev) => ({ ...prev, unitPackQty: undefined }));
+                      }
+                    }}
+                    keyboardType="numeric"
+                    placeholder={String(currentUnitDef.defaultPackQty)}
+                    helperText={`Contoh: 1 ${currentUnitDef.shortLabel} = ${currentUnitDef.defaultPackQty} ${currentUnitDef.subUnitLabel}`}
+                    error={errors.unitPackQty}
+                  />
+                ) : null}
               </Card>
+
+              {!hasVariants ? (
+                <Card style={styles.sectionCard}>
+                  <Text style={styles.sectionTitle}>Harga &amp; Margin Laba</Text>
+                  <View style={styles.twoCol}>
+                    <View style={styles.flex1}>
+                      <Input
+                        label="Harga Modal (HPP)"
+                        value={costPrice}
+                        onChangeText={(val) => {
+                          setCostPrice(sanitizeFormattedIntegerInput(val));
+                          if (errors.costPrice) {
+                            setErrors((prev) => ({ ...prev, costPrice: undefined }));
+                          }
+                        }}
+                        keyboardType="numeric"
+                        placeholder="0"
+                        error={errors.costPrice}
+                      />
+                    </View>
+                    <View style={styles.flex1}>
+                      <Input
+                        label="Harga Jual *"
+                        value={sellPrice}
+                        onChangeText={(val) => {
+                          setSellPrice(sanitizeFormattedIntegerInput(val));
+                          if (errors.sellPrice) {
+                            setErrors((prev) => ({ ...prev, sellPrice: undefined }));
+                          }
+                        }}
+                        keyboardType="numeric"
+                        placeholder="0"
+                        error={errors.sellPrice}
+                      />
+                    </View>
+                  </View>
+
+                  <View style={styles.marginBox}>
+                    <Text style={styles.marginLabel}>
+                      Estimasi Laba per {currentUnitDef.shortLabel}:
+                    </Text>
+                    <Text
+                      style={[
+                        styles.marginValue,
+                        tabularNumsStyle,
+                        {
+                          color:
+                            marginPreview.diff >= 0
+                              ? colors.successText
+                              : colors.dangerText,
+                        },
+                      ]}
+                    >
+                      {formatRupiah(marginPreview.diff)} ({marginPreview.pct}%)
+                    </Text>
+                  </View>
+
+                  {topPackBreakdown ? (
+                    <View style={styles.packCalcCard} testID="pack-breakdown-card">
+                      <Text style={styles.packCalcTitle}>
+                        Perhitungan per {currentUnitDef.subUnitLabel} (isi{' '}
+                        {formatIntegerWithDots(parsedPackNum)})
+                      </Text>
+                      <Text style={[styles.packCalcLine, tabularNumsStyle]}>
+                        Per {currentUnitDef.subUnitLabel}: Modal{' '}
+                        {formatRupiah(topPackBreakdown.costPerSubUnit)} · Jual{' '}
+                        {formatRupiah(topPackBreakdown.sellPerSubUnit)} ·{' '}
+                        <Text
+                          style={{
+                            color:
+                              topPackBreakdown.profitPerSubUnit >= 0
+                                ? colors.successText
+                                : colors.dangerText,
+                            fontFamily: fontFamilies.bold,
+                          }}
+                        >
+                          Laba {formatRupiah(topPackBreakdown.profitPerSubUnit)}
+                        </Text>
+                      </Text>
+                    </View>
+                  ) : null}
+                </Card>
+              ) : null}
 
               <Card style={styles.sectionCard}>
                 <View style={styles.switchRow}>
@@ -929,6 +1169,7 @@ export default function ProductFormScreen(): React.JSX.Element {
                     }}
                     keyboardType={isWeightUnit ? 'decimal-pad' : 'numeric'}
                     placeholder="5"
+                    helperText="Stok awal diisi langsung di masing-masing varian di bawah."
                     error={errors.minStock}
                   />
                 ) : null}
@@ -946,8 +1187,16 @@ export default function ProductFormScreen(): React.JSX.Element {
                     value={hasVariants}
                     onValueChange={(val) => {
                       setHasVariants(val);
-                      if (val && variants.length === 0) {
-                        addVariantRow();
+                      if (val) {
+                        setErrors((prev) => ({
+                          ...prev,
+                          costPrice: undefined,
+                          sellPrice: undefined,
+                          stockQty: undefined,
+                        }));
+                        if (variants.length === 0) {
+                          addVariantRow();
+                        }
                       }
                     }}
                     trackColor={{ false: colors.border, true: colors.primary }}
@@ -957,95 +1206,159 @@ export default function ProductFormScreen(): React.JSX.Element {
 
                 {hasVariants ? (
                   <View style={styles.variantList}>
-                    {variants.map((v, idx) => (
-                      <View key={v.localKey} style={styles.variantBox}>
-                        <View style={styles.variantHeader}>
-                          <Text style={styles.variantIndex}>Varian #{idx + 1}</Text>
-                          <Pressable
-                            onPress={() => removeVariantRow(v.localKey)}
-                            style={styles.removeVariantBtn}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Hapus varian ${idx + 1}`}
-                          >
-                            <Ionicons name="trash-outline" size={18} color={colors.danger} />
-                          </Pressable>
-                        </View>
-                        <Input
-                          label="Nama Varian *"
-                          value={v.variant_name}
-                          onChangeText={(val) =>
-                            updateVariantField(v.localKey, 'variant_name', val)
-                          }
-                          placeholder="Contoh: Besar / Dingin"
-                        />
-                        <View style={styles.barcodeRow}>
-                          <View style={styles.flex1}>
-                            <Input
-                              label="Barcode Varian (Opsional)"
-                              value={v.barcode}
-                              onChangeText={(val) =>
-                                updateVariantField(v.localKey, 'barcode', val.trim())
-                              }
-                              placeholder="Barcode khusus varian"
-                            />
+                    {variants.map((v, idx) => {
+                      const vCost = parseFormattedInteger(v.cost_price);
+                      const vSell = parseFormattedInteger(v.sell_price);
+                      const hasVariantPrice =
+                        v.cost_price.trim() !== '' || v.sell_price.trim() !== '';
+                      const vDiff = vSell - vCost;
+                      const vPct =
+                        vSell > 0 ? Math.round((vDiff / vSell) * 1000) / 10 : 0;
+                      const vProfitColor = !hasVariantPrice
+                        ? colors.textSecondary
+                        : vDiff >= 0
+                          ? colors.successText
+                          : colors.dangerText;
+                      const variantPackBreakdown =
+                        showPackSection &&
+                        parsedPackNum > 1 &&
+                        (vCost > 0 || vSell > 0)
+                          ? calculatePackBreakdown(vCost, vSell, parsedPackNum)
+                          : null;
+
+                      return (
+                        <View key={v.localKey} style={styles.variantBox}>
+                          <View style={styles.variantHeader}>
+                            <Text style={styles.variantIndex}>Varian #{idx + 1}</Text>
+                            <Pressable
+                              onPress={() => removeVariantRow(v.localKey)}
+                              style={styles.removeVariantBtn}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Hapus varian ${idx + 1}`}
+                            >
+                              <Ionicons
+                                name="trash-outline"
+                                size={18}
+                                color={colors.danger}
+                              />
+                            </Pressable>
                           </View>
-                          <Pressable
-                            onPress={() =>
-                              setScanTarget({ type: 'variant', localKey: v.localKey })
-                            }
-                            style={({ pressed }) => [styles.scanBtn, pressed && styles.pressed]}
-                            accessibilityRole="button"
-                            accessibilityLabel={`Scan Barcode Varian ${idx + 1}`}
-                          >
-                            <Ionicons name="barcode-outline" size={22} color={colors.primary} />
-                          </Pressable>
-                        </View>
-                        <View style={styles.twoCol}>
-                          <View style={styles.flex1}>
-                            <Input
-                              label="HPP Varian"
-                              value={v.cost_price}
-                              onChangeText={(val) =>
-                                updateVariantField(
-                                  v.localKey,
-                                  'cost_price',
-                                  sanitizeIntegerInput(val)
-                                )
-                              }
-                              keyboardType="numeric"
-                            />
-                          </View>
-                          <View style={styles.flex1}>
-                            <Input
-                              label="Harga Jual *"
-                              value={v.sell_price}
-                              onChangeText={(val) =>
-                                updateVariantField(
-                                  v.localKey,
-                                  'sell_price',
-                                  sanitizeIntegerInput(val)
-                                )
-                              }
-                              keyboardType="numeric"
-                            />
-                          </View>
-                        </View>
-                        {trackStock ? (
+
                           <Input
-                            label="Stok Varian"
-                            value={v.stock_qty}
+                            label="Nama Varian *"
+                            value={v.variant_name}
                             onChangeText={(val) =>
-                              updateVariantField(
-                                v.localKey,
-                                'stock_qty',
-                                sanitizeStockInput(val)
-                              )
+                              updateVariantField(v.localKey, 'variant_name', val)
                             }
-                            keyboardType={isWeightUnit ? 'decimal-pad' : 'numeric'}
+                            placeholder="Contoh: Besar / Dingin"
                           />
-                        ) : null}
-                      </View>
-                    ))}
+
+                          <View style={styles.barcodeRow}>
+                            <View style={styles.flex1}>
+                              <Input
+                                label="Barcode Varian (Opsional)"
+                                value={v.barcode}
+                                onChangeText={(val) =>
+                                  updateVariantField(v.localKey, 'barcode', val.trim())
+                                }
+                                placeholder="Barcode khusus varian"
+                              />
+                            </View>
+                            <Pressable
+                              onPress={() =>
+                                setScanTarget({ type: 'variant', localKey: v.localKey })
+                              }
+                              style={({ pressed }) => [styles.scanBtn, pressed && styles.pressed]}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Scan Barcode Varian ${idx + 1}`}
+                            >
+                              <Ionicons
+                                name="barcode-outline"
+                                size={22}
+                                color={colors.primary}
+                              />
+                            </Pressable>
+                          </View>
+
+                          <View style={styles.twoCol}>
+                            <View style={styles.flex1}>
+                              <Input
+                                label="Harga Modal (HPP)"
+                                value={v.cost_price}
+                                onChangeText={(val) =>
+                                  updateVariantField(
+                                    v.localKey,
+                                    'cost_price',
+                                    sanitizeFormattedIntegerInput(val)
+                                  )
+                                }
+                                keyboardType="numeric"
+                                placeholder="0"
+                              />
+                            </View>
+                            <View style={styles.flex1}>
+                              <Input
+                                label="Harga Jual *"
+                                value={v.sell_price}
+                                onChangeText={(val) =>
+                                  updateVariantField(
+                                    v.localKey,
+                                    'sell_price',
+                                    sanitizeFormattedIntegerInput(val)
+                                  )
+                                }
+                                keyboardType="numeric"
+                                placeholder="0"
+                              />
+                            </View>
+                          </View>
+
+                          <View style={styles.variantMarginBox}>
+                            <View style={styles.variantMarginRow}>
+                              <Text style={styles.variantMarginLabel}>
+                                Estimasi Laba:
+                              </Text>
+                              <Text
+                                style={[
+                                  styles.variantMarginValue,
+                                  tabularNumsStyle,
+                                  { color: vProfitColor },
+                                ]}
+                              >
+                                {hasVariantPrice
+                                  ? `${formatRupiah(vDiff)} (${vPct}%)`
+                                  : 'Belum diisi'}
+                              </Text>
+                            </View>
+                            {variantPackBreakdown ? (
+                              <Text style={[styles.variantPackLine, tabularNumsStyle]}>
+                                Per {currentUnitDef.subUnitLabel}: Modal{' '}
+                                {formatRupiah(variantPackBreakdown.costPerSubUnit)} · Jual{' '}
+                                {formatRupiah(variantPackBreakdown.sellPerSubUnit)} · Laba{' '}
+                                {formatRupiah(variantPackBreakdown.profitPerSubUnit)}
+                              </Text>
+                            ) : null}
+                          </View>
+
+                          {trackStock ? (
+                            <Input
+                              label="Stok Awal"
+                              value={v.stock_qty}
+                              onChangeText={(val) =>
+                                updateVariantField(
+                                  v.localKey,
+                                  'stock_qty',
+                                  sanitizeStockInput(val)
+                                )
+                              }
+                              keyboardType={isWeightUnit ? 'decimal-pad' : 'numeric'}
+                              placeholder="0"
+                            />
+                          ) : null}
+                        </View>
+                      );
+                    })}
+
                     <Button
                       title="+ Tambah Varian"
                       variant="outline"
@@ -1070,6 +1383,100 @@ export default function ProductFormScreen(): React.JSX.Element {
           onClose={() => setScanTarget(null)}
           onBarcodeScanned={handleBarcodeScanned}
         />
+
+        <Modal
+          visible={unitPickerOpen}
+          onClose={() => {
+            setUnitPickerOpen(false);
+            setUnitSearch('');
+          }}
+          title="Pilih Satuan Produk"
+          subtitle="Cari satuan eceran, grosir kemasan, apotek, atau timbang"
+          testID="unit-picker-modal"
+        >
+          <View style={styles.unitModalBody}>
+            <View style={styles.unitSearchWrap}>
+              <Ionicons name="search-outline" size={18} color={colors.textSecondary} />
+              <TextInput
+                value={unitSearch}
+                onChangeText={setUnitSearch}
+                placeholder="Cari renceng, dus, lusin, kodi, kg, strip..."
+                placeholderTextColor={colors.textSecondary}
+                accessibilityLabel="Cari satuan produk"
+                testID="unit-search-input"
+                style={styles.unitSearchInput}
+              />
+              {unitSearch.length > 0 ? (
+                <Pressable
+                  onPress={() => setUnitSearch('')}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  accessibilityLabel="Hapus pencarian satuan"
+                >
+                  <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
+                </Pressable>
+              ) : null}
+            </View>
+
+            <ScrollView
+              style={styles.unitPickerList}
+              contentContainerStyle={styles.unitPickerListContent}
+              keyboardShouldPersistTaps="handled"
+            >
+              {groupedUnits.length === 0 ? (
+                <Text style={styles.unitEmptyText}>
+                  Satuan &quot;{unitSearch.trim()}&quot; tidak ditemukan.
+                </Text>
+              ) : (
+                groupedUnits.map((section) => (
+                  <View key={section.group} style={styles.unitGroupSection}>
+                    <Text style={styles.unitGroupHeader}>{section.title}</Text>
+                    <View style={styles.unitGroupItems}>
+                      {section.items.map((unit) => {
+                        const active = unitType === unit.value;
+                        return (
+                          <Pressable
+                            key={unit.value}
+                            onPress={() => handleSelectUnit(unit)}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: active }}
+                            accessibilityLabel={unit.label}
+                            style={({ pressed }) => [
+                              styles.unitOptionRow,
+                              active && styles.unitOptionRowActive,
+                              pressed && styles.pressed,
+                            ]}
+                          >
+                            <View style={styles.flex1}>
+                              <Text
+                                style={[
+                                  styles.unitOptionTitle,
+                                  active && styles.unitOptionTitleActive,
+                                ]}
+                              >
+                                {unit.label}
+                              </Text>
+                              <Text style={styles.unitOptionHint} numberOfLines={2}>
+                                {unit.calcHint}
+                              </Text>
+                            </View>
+                            {active ? (
+                              <Ionicons
+                                name="checkmark-circle"
+                                size={20}
+                                color={colors.primary}
+                              />
+                            ) : null}
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+                ))
+              )}
+            </ScrollView>
+          </View>
+        </Modal>
 
         <Modal
           visible={categoryModalOpen}
@@ -1124,30 +1531,30 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
     backgroundColor: colors.primary,
+    gap: spacing.sm,
   },
-  backBtn: {
-    minWidth: touchTarget.minWidth,
-    minHeight: touchTarget.minHeight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  deleteIconBtn: {
-    minWidth: touchTarget.minWidth,
-    minHeight: touchTarget.minHeight,
-    borderRadius: radius.md,
+  headerIconBtn: {
+    width: headerControl.minWidth,
+    height: headerControl.height,
+    borderRadius: headerControl.borderRadius,
     backgroundColor: colors.primaryDark,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerSpacer: {
-    width: touchTarget.minWidth,
+    width: headerControl.minWidth,
+    height: headerControl.height,
   },
   title: {
     ...typography.h2,
     color: colors.card,
+    flex: 1,
+    textAlign: 'center',
   },
   duplicateWarningCard: {
     padding: spacing.md,
@@ -1239,53 +1646,108 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: spacing.sm,
   },
-  fieldHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
+  fieldGroup: {
+    gap: spacing.xs,
   },
   fieldLabel: {
     ...typography.bodyBold,
     color: colors.textPrimary,
   },
-  inlineAddCatBtn: {
+  selectTrigger: {
     minHeight: touchTarget.minHeight,
-    paddingHorizontal: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
     borderRadius: radius.sm,
+    backgroundColor: colors.card,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
+    justifyContent: 'space-between',
+    gap: spacing.sm,
   },
-  inlineAddCatText: {
+  selectTriggerActive: {
+    borderColor: colors.primary,
+  },
+  selectValue: {
+    ...typography.body,
+    color: colors.textPrimary,
+    flexShrink: 1,
+  },
+  selectPlaceholder: {
+    color: colors.textSecondary,
+  },
+  dropdownPanel: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    backgroundColor: colors.card,
+    overflow: 'hidden',
+    marginTop: spacing.xs,
+  },
+  dropdownScroll: {
+    maxHeight: 220,
+  },
+  dropdownOption: {
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    gap: spacing.sm,
+  },
+  dropdownOptionActive: {
+    backgroundColor: colors.primarySoft,
+  },
+  dropdownOptionText: {
+    ...typography.body,
+    color: colors.textPrimary,
+    flex: 1,
+  },
+  dropdownOptionTextActive: {
     ...typography.bodyBold,
     color: colors.primary,
   },
+  dropdownAddAction: {
+    minHeight: 46,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    backgroundColor: colors.canvas,
+  },
+  dropdownAddActionText: {
+    ...typography.bodyBold,
+    color: colors.primary,
+  },
+  unitTriggerLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  unitGroupPill: {
+    backgroundColor: colors.primarySoft,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+  },
+  unitGroupPillText: {
+    ...typography.caption,
+    color: colors.primary,
+    fontSize: 11,
+  },
+  unitHintText: {
+    ...typography.caption,
+    color: colors.textSecondary,
+  },
   pressed: {
     opacity: 0.8,
-  },
-  chipRow: {
-    gap: spacing.sm,
-  },
-  chip: {
-    minHeight: touchTarget.minHeight,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.canvas,
-    justifyContent: 'center',
-  },
-  chipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  chipText: {
-    ...typography.caption,
-    color: colors.textPrimary,
-  },
-  chipTextActive: {
-    color: colors.card,
   },
   barcodeRow: {
     flexDirection: 'row',
@@ -1301,33 +1763,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 2,
   },
-  unitRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  unitBtn: {
-    minHeight: touchTarget.minHeight,
-    minWidth: 72,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.canvas,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  unitBtnActive: {
-    backgroundColor: colors.primarySoft,
-    borderColor: colors.primary,
-  },
-  unitBtnText: {
-    ...typography.bodyBold,
-    color: colors.textSecondary,
-  },
-  unitBtnTextActive: {
-    color: colors.primary,
-  },
   twoCol: {
     flexDirection: 'row',
     gap: spacing.md,
@@ -1339,13 +1774,33 @@ const styles = StyleSheet.create({
     backgroundColor: colors.canvas,
     borderRadius: radius.sm,
     padding: spacing.md,
+    gap: spacing.sm,
   },
   marginLabel: {
     ...typography.body,
     color: colors.textSecondary,
+    flexShrink: 1,
   },
   marginValue: {
     ...typography.bodyBold,
+  },
+  packCalcCard: {
+    backgroundColor: colors.primarySoft,
+    borderWidth: 1,
+    borderColor: colors.primary,
+    borderRadius: radius.sm,
+    padding: spacing.md,
+    gap: spacing.xs,
+  },
+  packCalcTitle: {
+    ...typography.caption,
+    fontFamily: fontFamilies.bold,
+    fontWeight: '700',
+    color: colors.primaryDark,
+  },
+  packCalcLine: {
+    ...typography.caption,
+    color: colors.textPrimary,
   },
   switchRow: {
     flexDirection: 'row',
@@ -1384,6 +1839,111 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: -spacing.sm,
+  },
+  variantMarginBox: {
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    gap: spacing.xs,
+  },
+  variantMarginRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  variantMarginLabel: {
+    ...typography.caption,
+    color: colors.textSecondary,
+  },
+  variantMarginValue: {
+    ...typography.caption,
+    fontFamily: fontFamilies.bold,
+    fontWeight: '700',
+  },
+  variantPackLine: {
+    ...typography.caption,
+    color: colors.primaryDark,
+    fontSize: 11,
+  },
+  unitModalBody: {
+    gap: spacing.md,
+  },
+  unitSearchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.canvas,
+    gap: spacing.sm,
+  },
+  unitSearchInput: {
+    flex: 1,
+    ...typography.body,
+    color: colors.textPrimary,
+    minHeight: 42,
+  },
+  unitPickerList: {
+    maxHeight: 380,
+  },
+  unitPickerListContent: {
+    gap: spacing.md,
+    paddingBottom: spacing.sm,
+  },
+  unitEmptyText: {
+    ...typography.body,
+    color: colors.textSecondary,
+    textAlign: 'center',
+    paddingVertical: spacing.xl,
+  },
+  unitGroupSection: {
+    gap: spacing.xs,
+  },
+  unitGroupHeader: {
+    ...typography.caption,
+    fontFamily: fontFamilies.bold,
+    fontWeight: '700',
+    color: colors.primary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  unitGroupItems: {
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    overflow: 'hidden',
+    backgroundColor: colors.card,
+  },
+  unitOptionRow: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  unitOptionRowActive: {
+    backgroundColor: colors.primarySoft,
+  },
+  unitOptionTitle: {
+    ...typography.bodyBold,
+    color: colors.textPrimary,
+  },
+  unitOptionTitleActive: {
+    color: colors.primary,
+  },
+  unitOptionHint: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    marginTop: 2,
   },
   saveBtn: {
     marginTop: spacing.sm,

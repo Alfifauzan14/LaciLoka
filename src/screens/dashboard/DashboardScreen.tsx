@@ -28,11 +28,21 @@ import { getTransactions } from '../../db/repositories/transactionRepo';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import type { DailySalesPoint, DashboardMetrics, Transaction } from '../../types/models';
 import { formatRupiah } from '../../utils/currency';
-import { formatDateTimeWib } from '../../utils/date';
+import { formatDateLongId, formatDateTimeWib } from '../../utils/date';
 
 type NavParams = Record<string, object | undefined>;
 
 const logoIcon = require('../../assets/brand/logo_icon.webp');
+
+const DAYS_ID = [
+  'Minggu',
+  'Senin',
+  'Selasa',
+  'Rabu',
+  'Kamis',
+  'Jumat',
+  'Sabtu',
+] as const;
 
 const PAYMENT_LABEL: Record<string, string> = {
   CASH: 'Tunai',
@@ -112,6 +122,8 @@ export default function DashboardScreen(): React.JSX.Element {
   }));
 
   const storeName = settings?.store_name?.trim() || 'Toko LaciLoka';
+  const today = new Date();
+  const todaySubtitle = `${DAYS_ID[today.getDay()]}, ${formatDateLongId(today)}`;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -126,15 +138,13 @@ export default function DashboardScreen(): React.JSX.Element {
             />
           </View>
           <View style={styles.headerTextWrap}>
-            <Text style={styles.greetingCaption}>Selamat berjualan,</Text>
             <Text style={styles.storeTitle} numberOfLines={1}>
-              {storeName}
+              Halo, {storeName}
+            </Text>
+            <Text style={styles.dateSubtitle} numberOfLines={1}>
+              {todaySubtitle}
             </Text>
           </View>
-        </View>
-        <View style={styles.offlineBadge}>
-          <View style={styles.offlineDot} />
-          <Text style={styles.offlineBadgeText}>100% Offline Aman</Text>
         </View>
       </View>
 
@@ -454,34 +464,15 @@ const styles = StyleSheet.create({
   headerTextWrap: {
     flex: 1,
     minWidth: 0,
-  },
-  greetingCaption: {
-    ...typography.caption,
-    color: colors.primarySoft,
+    gap: 2,
   },
   storeTitle: {
     ...typography.h2,
     color: colors.card,
   },
-  offlineBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs + 2,
-    backgroundColor: colors.primaryDark,
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.sm + 2,
-    paddingVertical: spacing.xs + 2,
-    flexShrink: 0,
-  },
-  offlineDot: {
-    width: 8,
-    height: 8,
-    borderRadius: radius.pill,
-    backgroundColor: colors.success,
-  },
-  offlineBadgeText: {
+  dateSubtitle: {
     ...typography.caption,
-    color: colors.card,
+    color: colors.primarySoft,
   },
   errorBanner: {
     backgroundColor: colors.dangerSoft,

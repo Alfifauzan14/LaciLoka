@@ -32,6 +32,139 @@ interface NativeBlePrinterModule {
   printRawData?: (base64Data: string, errorCallback: (error: unknown) => void) => void;
 }
 
+interface NativeFilteredDevice {
+  device_name: string;
+  inner_mac_address: string;
+  major_class?: number;
+}
+
+interface NativeValidatedPrinter {
+  valid: boolean;
+  device_name: string;
+  inner_mac_address: string;
+  major_class?: number;
+}
+
+interface NativeBluetoothPrinterFilterModule {
+  getPrinterDevices: () => Promise<NativeFilteredDevice[]>;
+  validatePrinterDevice: (macAddress: string) => Promise<NativeValidatedPrinter>;
+}
+
+const AUDIO_BLOCKLIST_KEYWORDS = [
+  'tws',
+  'airpods',
+  'airpod',
+  'earpod',
+  'buds',
+  'earbuds',
+  'headset',
+  'headphone',
+  'earphone',
+  'speaker',
+  'jbl',
+  'sony wh',
+  'sony wf',
+  'bose',
+  'mi band',
+  'miband',
+  'watch',
+  'audio',
+  'soundbar',
+  'lenovo lp',
+  'baseus',
+  'anker',
+  'soundcore',
+  'qcy',
+  'haylou',
+  'redmi buds',
+  'galaxy buds',
+  'encok',
+];
+
+const AUDIO_SHORT_WORD_REGEX = /\b(car|band|pod)s?\b/i;
+
+const PRINTER_ALLOWLIST_KEYWORDS = [
+  'printer',
+  'rpp',
+  'mpt',
+  'pos',
+  'thermal',
+  'epson',
+  'xprinter',
+  'panda',
+  'eppos',
+  'vsc',
+  'kassen',
+  'blueprint',
+  'zywell',
+  'gprinter',
+  'bixolon',
+  'star',
+  'sunmi',
+  'pt-',
+  'tp-',
+  'mt-',
+  'bt-',
+  '58mm',
+  '80mm',
+  'innerprinter',
+  'bluebamboo',
+  'rongta',
+  'hoin',
+  'zj-',
+  'goojprt',
+  'peripage',
+  'phomemo',
+  'niimbot',
+  'munbyn',
+];
+
+function getNativeBluetoothFilter(): NativeBluetoothPrinterFilterModule | null {
+  if (Platform.OS !== 'android') return null;
+  const mod = NativeModules.LaciLokaBluetoothPrinter as
+    | Partial<NativeBluetoothPrinterFilterModule>
+    | undefined;
+  if (
+    mod &&
+    typeof mod.getPrinterDevices === 'function' &&
+    typeof mod.validatePrinterDevice === 'function'
+  ) {
+    return mod as NativeBluetoothPrinterFilterModule;
+  }
+  return null;
+}
+
+function isLikelyThermalPrinterName(name: string): boolean {
+  const lower = name.trim().toLowerCase();
+  if (!lower) return false;
+  if (AUDIO_BLOCKLIST_KEYWORDS.some((kw) => lower.includes(kw))) {
+    return false;
+  }
+  if (AUDIO_SHORT_WORD_REGEX.test(lower)) {
+    return false;
+  }
+  return PRINTER_ALLOWLIST_KEYWORDS.some((kw) => lower.includes(kw));
+}
+
+async function validatePrinterBeforeConnect(
+  ble: BlePrinterModule,
+  macAddress: string
+): Promise<void> {
+  if (Platform.OS !== 'android') return;
+
+  // Release any existing single-channel RFCOMM socket before probing the printer
+  try {
+    await ble.closeConn();
+  } catch {
+    // Ignore if no connection was open
+  }
+
+  const nativeFilter = getNativeBluetoothFilter();
+  if (nativeFilter) {
+    await nativeFilter.validatePrinterDevice(macAddress);
+  }
+}
+
 function getBlePrinter(): BlePrinterModule {
   if (Platform.OS === 'web') {
     throw new Error('Printer Bluetooth hanya tersedia di perangkat Android.');
@@ -193,9 +326,6 @@ export function formatThermalReceiptText(tx: TransactionDetail, settings: StoreS
 
   lines.push(divider);
   lines.push(twoColumns('Subtotal', formatRupiah(tx.subtotal), width));
-  if (tx.discount_amount > 0) {
-    lines.push(twoColumns('Diskon', `-${formatRupiah(tx.discount_amount)}`, width));
-  }
   if (tx.tax_amount > 0) {
     lines.push(twoColumns(`PPN (${tx.tax_rate}%)`, formatRupiah(tx.tax_amount), width));
   }
@@ -342,6 +472,7 @@ export async function connectPrinter(macAddress: string): Promise<BluetoothDevic
     throw new Error('Izin Bluetooth dan lokasi diperlukan untuk menghubungkan printer thermal.');
   }
   const ble = getBlePrinter();
+  await validatePrinterBeforeConnect(ble, macAddress);
   await ble.init();
   const connected = await ble.connectPrinter(macAddress);
   if (!connected) {
@@ -360,14 +491,36 @@ export async function scanBluetoothPrinters(): Promise<BluetoothDeviceInfo[]> {
       'Izin Bluetooth dan lokasi ditolak. Aktifkan izin di Pengaturan Android untuk memindai printer.'
     );
   }
+
+  const nativeFilter = getNativeBluetoothFilter();
+  if (nativeFilter) {
+    try {
+      const filtered = await nativeFilter.getPrinterDevices();
+      return filtered.map((d) => ({
+        device_name: d.device_name || 'Printer Thermal',
+        inner_mac_address: d.inner_mac_address,
+      }));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      if (msg) {
+        throw new Error(msg);
+      }
+      throw new Error(
+        'Gagal memindai perangkat Bluetooth. Pastikan Bluetooth aktif dan izin lokasi diberikan.'
+      );
+    }
+  }
+
   try {
     const ble = getBlePrinter();
     await ble.init();
     const list = await ble.getDeviceList();
-    return list.map((d) => ({
-      device_name: d.device_name || 'Printer Bluetooth',
-      inner_mac_address: d.inner_mac_address,
-    }));
+    return list
+      .filter((d) => isLikelyThermalPrinterName(d.device_name || ''))
+      .map((d) => ({
+        device_name: d.device_name || 'Printer Thermal',
+        inner_mac_address: d.inner_mac_address,
+      }));
   } catch (err) {
     const rawMsg = err instanceof Error ? err.message : String(err ?? '');
     if (rawMsg.toLowerCase().includes('no device found')) {
@@ -404,6 +557,7 @@ export async function testPrint(
 
   try {
     const ble = getBlePrinter();
+    await validatePrinterBeforeConnect(ble, settings.printer_mac);
     await ble.init();
     await ble.connectPrinter(settings.printer_mac);
 
@@ -422,10 +576,18 @@ export async function testPrint(
 
     await printBillSafely(ble, sample, { beep: false, cut: true, tailingLine: true });
     return { ok: true, message: 'Tes cetak berhasil dikirim ke printer.' };
-  } catch {
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : '';
+    const isFriendlyIndonesian =
+      detail.includes('bukan printer thermal') ||
+      detail.includes('tidak merespons') ||
+      detail.includes('Bluetooth belum aktif') ||
+      detail.includes('tidak ditemukan');
     return {
       ok: false,
-      message: 'Printer belum terhubung. Cek Bluetooth atau atur di Pengaturan Printer.',
+      message: isFriendlyIndonesian
+        ? detail
+        : 'Printer belum terhubung. Cek Bluetooth atau atur di Pengaturan Printer.',
     };
   }
 }
@@ -454,6 +616,7 @@ export async function printReceipt(
 
   try {
     const ble = getBlePrinter();
+    await validatePrinterBeforeConnect(ble, settings.printer_mac);
     await ble.init();
     await ble.connectPrinter(settings.printer_mac);
 
@@ -461,10 +624,18 @@ export async function printReceipt(
     const receiptBody = formatThermalReceiptText(tx, settings);
     await printBillSafely(ble, receiptBody, { beep: false, cut: true, tailingLine: true });
     return { ok: true, message: 'Struk berhasil dicetak.' };
-  } catch {
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : '';
+    const isFriendlyIndonesian =
+      detail.includes('bukan printer thermal') ||
+      detail.includes('tidak merespons') ||
+      detail.includes('Bluetooth belum aktif') ||
+      detail.includes('tidak ditemukan');
     return {
       ok: false,
-      message: 'Printer belum terhubung. Cek Bluetooth atau atur di Pengaturan Printer.',
+      message: isFriendlyIndonesian
+        ? detail
+        : 'Printer belum terhubung. Cek Bluetooth atau atur di Pengaturan Printer.',
     };
   }
 }

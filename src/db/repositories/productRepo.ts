@@ -19,6 +19,11 @@ export interface ProductWithSummary extends Product {
 
 const DUPLICATE_BARCODE_ERROR = 'Kode barcode sudah digunakan produk lain.';
 
+function normalizePackQty(raw: number | null | undefined): number {
+  const num = typeof raw === 'number' ? raw : Number(raw);
+  return Number.isFinite(num) && num > 0 ? Math.round(num * 1000) / 1000 : 1;
+}
+
 export function findActiveProductByName(
   name: string,
   excludeProductId?: number
@@ -33,7 +38,10 @@ export function findActiveProductByName(
       continue;
     }
     if (product.name.trim().toLowerCase() === needle) {
-      return product;
+      return {
+        ...product,
+        unit_pack_qty: normalizePackQty(product.unit_pack_qty),
+      };
     }
   }
   return null;
@@ -82,12 +90,14 @@ function getVariantsForProduct(productId: number, includeInactive = false): Prod
 }
 
 function attachSummary(product: Product): ProductWithSummary {
+  const unitPackQty = normalizePackQty(product.unit_pack_qty);
   if (product.has_variants === 1) {
     const variants = getVariantsForProduct(product.id, false);
     const prices = variants.map((v) => v.sell_price);
     const stocks = variants.map((v) => v.stock_qty);
     return {
       ...product,
+      unit_pack_qty: unitPackQty,
       variants,
       variant_count: variants.length,
       min_variant_price: prices.length > 0 ? Math.min(...prices) : null,
@@ -99,6 +109,7 @@ function attachSummary(product: Product): ProductWithSummary {
 
   return {
     ...product,
+    unit_pack_qty: unitPackQty,
     variant_count: 0,
     min_variant_price: null,
     max_variant_price: null,
@@ -344,21 +355,23 @@ export function createProduct(input: ProductInput): ProductWithSummary {
 
   const db = getDb();
   const now = getSqliteLocalTimestamp();
+  const unitPackQty = normalizePackQty(input.unit_pack_qty);
   let newId = 0;
 
   db.withTransactionSync(() => {
     const res = db.runSync(
       `INSERT INTO products (
-         category_id, name, barcode, image_path, unit_type,
+         category_id, name, barcode, image_path, unit_type, unit_pack_qty,
          cost_price, sell_price, track_stock, stock_qty, min_stock,
          has_variants, is_active, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
       [
         input.category_id ?? null,
         input.name.trim(),
         input.barcode?.trim() || null,
         input.image_path ?? null,
         input.unit_type,
+        unitPackQty,
         Math.round(input.cost_price),
         Math.round(input.sell_price),
         input.track_stock,
@@ -405,11 +418,12 @@ export function updateProduct(id: number, input: ProductInput): ProductWithSumma
 
   const db = getDb();
   const now = getSqliteLocalTimestamp();
+  const unitPackQty = normalizePackQty(input.unit_pack_qty);
 
   db.withTransactionSync(() => {
     db.runSync(
       `UPDATE products SET
-         category_id = ?, name = ?, barcode = ?, image_path = ?, unit_type = ?,
+         category_id = ?, name = ?, barcode = ?, image_path = ?, unit_type = ?, unit_pack_qty = ?,
          cost_price = ?, sell_price = ?, track_stock = ?, stock_qty = ?, min_stock = ?,
          has_variants = ?, updated_at = ?
        WHERE id = ?`,
@@ -419,6 +433,7 @@ export function updateProduct(id: number, input: ProductInput): ProductWithSumma
         input.barcode?.trim() || null,
         input.image_path ?? null,
         input.unit_type,
+        unitPackQty,
         Math.round(input.cost_price),
         Math.round(input.sell_price),
         input.track_stock,

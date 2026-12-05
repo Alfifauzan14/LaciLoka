@@ -20,7 +20,11 @@ import {
 } from '../../constants/theme';
 import type { PaymentMethod } from '../../types/models';
 import { calculateChange, formatRupiah } from '../../utils/currency';
-import { sanitizeIntegerInput } from '../../utils/inputSanitizer';
+import {
+  formatIntegerWithDots,
+  parseFormattedInteger,
+  sanitizeFormattedIntegerInput,
+} from '../../utils/inputSanitizer';
 
 interface PaymentModalProps {
   visible: boolean;
@@ -62,12 +66,12 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
   useEffect(() => {
     if (visible) {
       setMethod('CASH');
-      setCashInput(String(totalAmount));
+      setCashInput(totalAmount > 0 ? formatIntegerWithDots(totalAmount) : '');
       setPaymentNote('');
     }
   }, [visible, totalAmount]);
 
-  const parsedCash = parseInt(sanitizeIntegerInput(cashInput), 10) || 0;
+  const parsedCash = parseFormattedInteger(cashInput);
   const isCashEnough = parsedCash >= totalAmount;
   const changeAmount = calculateChange(parsedCash, totalAmount);
   const shortage = Math.max(0, totalAmount - parsedCash);
@@ -167,19 +171,24 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                 {method === 'CASH' ? (
                   <View style={styles.cashPanel}>
                     <Text style={styles.fieldLabel}>Uang Diterima</Text>
-                    <TextInput
-                      value={cashInput}
-                      onChangeText={(text) => setCashInput(sanitizeIntegerInput(text))}
-                      keyboardType="numeric"
-                      inputMode="numeric"
-                      placeholder="0"
-                      placeholderTextColor={colors.textSecondary}
-                      style={[styles.cashInput, tabularNumsStyle]}
-                    />
+                    <View style={styles.cashInputWrap}>
+                      <Text style={styles.cashCurrencyPrefix}>Rp</Text>
+                      <TextInput
+                        testID="payment-cash-input"
+                        value={cashInput}
+                        onChangeText={(text) => setCashInput(sanitizeFormattedIntegerInput(text))}
+                        keyboardType="numeric"
+                        inputMode="numeric"
+                        accessibilityLabel="Uang Diterima"
+                        placeholder="0"
+                        placeholderTextColor={colors.textSecondary}
+                        style={[styles.cashInput, tabularNumsStyle]}
+                      />
+                    </View>
 
                     <View style={styles.quickRow}>
                       <Pressable
-                        onPress={() => setCashInput(String(totalAmount))}
+                        onPress={() => setCashInput(formatIntegerWithDots(totalAmount))}
                         accessibilityRole="button"
                         accessibilityState={{ selected: parsedCash === totalAmount }}
                         style={({ pressed }) => [
@@ -202,7 +211,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                         return (
                           <Pressable
                             key={amt}
-                            onPress={() => setCashInput(String(amt))}
+                            onPress={() => setCashInput(formatIntegerWithDots(amt))}
                             accessibilityRole="button"
                             accessibilityState={{ selected: isSelected }}
                             style={({ pressed }) => [
@@ -434,13 +443,24 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     marginBottom: 4,
   },
-  cashInput: {
+  cashInputWrap: {
     minHeight: 52,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.canvas,
     paddingHorizontal: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  cashCurrencyPrefix: {
+    ...typography.h2,
+    color: colors.textSecondary,
+  },
+  cashInput: {
+    flex: 1,
+    minHeight: 50,
     fontSize: 22,
     fontFamily: typography.h1.fontFamily,
     fontWeight: '700',

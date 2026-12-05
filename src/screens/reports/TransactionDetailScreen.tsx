@@ -21,6 +21,7 @@ import { Button, Card, CurrencyText, EmptyState } from '../../components/common'
 import { PrintableReceiptView } from '../../components/receipt/PrintableReceiptView';
 import {
   colors,
+  headerControl,
   radius,
   spacing,
   tabularNumsStyle,
@@ -238,14 +239,17 @@ export default function TransactionDetailScreen(): React.JSX.Element {
       <View style={styles.header} testID="screen-header">
         <Pressable
           onPress={() => navigation.goBack()}
-          style={styles.backBtn}
+          hitSlop={6}
+          style={({ pressed }) => [styles.backBtn, pressed && styles.backBtnPressed]}
           accessibilityRole="button"
           accessibilityLabel="Kembali"
         >
-          <Ionicons name="arrow-back" size={22} color={colors.card} />
+          <Ionicons name="arrow-back" size={headerControl.iconSize + 2} color={colors.card} />
         </Pressable>
-        <Text style={styles.title}>Detail Transaksi</Text>
-        <View style={styles.backBtn} />
+        <Text style={styles.title} numberOfLines={1}>
+          Detail Transaksi
+        </Text>
+        <View style={styles.headerSpacer} />
       </View>
 
       <View style={styles.body}>
@@ -350,14 +354,6 @@ export default function TransactionDetailScreen(): React.JSX.Element {
               <Text style={styles.summaryLabel}>Subtotal</Text>
               <CurrencyText amount={detail.subtotal} style={styles.summaryValue} />
             </View>
-            {detail.discount_amount > 0 && (
-              <View style={styles.summaryRow}>
-                <Text style={styles.summaryLabel}>Diskon</Text>
-                <Text style={[styles.summaryDiscount, tabularNumsStyle]}>
-                  -{formatRupiah(detail.discount_amount)}
-                </Text>
-              </View>
-            )}
             {detail.tax_amount > 0 && (
               <View style={styles.summaryRow}>
                 <Text style={styles.summaryLabel}>PPN ({detail.tax_rate}%)</Text>
@@ -430,19 +426,33 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
     backgroundColor: colors.primary,
   },
   backBtn: {
-    minWidth: 48,
-    minHeight: 48,
+    width: headerControl.minWidth,
+    height: headerControl.height,
+    borderRadius: headerControl.borderRadius,
+    backgroundColor: colors.primaryDark,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  backBtnPressed: {
+    opacity: 0.85,
+  },
+  headerSpacer: {
+    width: headerControl.minWidth,
+    height: headerControl.height,
   },
   title: {
     ...typography.h2,
     color: colors.card,
+    flex: 1,
+    textAlign: 'center',
   },
   centerBox: {
     flex: 1,
@@ -557,10 +567,6 @@ const styles = StyleSheet.create({
   summaryValue: {
     ...typography.bodyBold,
     color: colors.textPrimary,
-  },
-  summaryDiscount: {
-    ...typography.bodyBold,
-    color: colors.dangerText,
   },
   totalLabel: {
     ...typography.h2,

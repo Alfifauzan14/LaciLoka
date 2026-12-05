@@ -445,6 +445,11 @@ class WebDatabaseAdapter implements DbAdapter {
       return { runResult: { lastInsertRowId: 0, changes: 0 }, rows: [] };
     }
 
+    if (upper.startsWith('ALTER TABLE')) {
+      this.handleAlterTable(clean);
+      return { runResult: { lastInsertRowId: 0, changes: 0 }, rows: [] };
+    }
+
     if (upper.startsWith('INSERT')) {
       return { runResult: this.handleInsert(clean, params), rows: [] };
     }
@@ -505,6 +510,43 @@ class WebDatabaseAdapter implements DbAdapter {
     }
   }
 
+  private handleAlterTable(sql: string): void {
+    const match = /^ALTER\s+TABLE\s+(\w+)\s+ADD\s+COLUMN\s+(\w+)\s+([\s\S]+)$/i.exec(sql);
+    if (!match) return;
+    const tableName = match[1];
+    const colName = match[2];
+    const rest = match[3];
+
+    if (!this.state.defaults[tableName]) {
+      this.state.defaults[tableName] = {};
+    }
+    if (colName in this.state.defaults[tableName]) {
+      return;
+    }
+
+    let defaultValue: RowValue | '__NOW__' = null;
+    const defaultMatch = /\bDEFAULT\s+((?:\([^)]+\))|(?:'(?:[^']|'')*')|(?:-?\d+(?:\.\d+)?)|NULL)/i.exec(rest);
+    if (defaultMatch) {
+      const rawDef = defaultMatch[1].trim();
+      if (/^NULL$/i.test(rawDef)) {
+        defaultValue = null;
+      } else if (rawDef.startsWith("'") && rawDef.endsWith("'")) {
+        defaultValue = stripQuotes(rawDef);
+      } else {
+        const n = Number(rawDef);
+        defaultValue = Number.isNaN(n) ? rawDef : n;
+      }
+    }
+
+    this.state.defaults[tableName][colName] = defaultValue;
+    const rows = this.state.tables[tableName] ?? [];
+    for (const row of rows) {
+      if (!(colName in row)) {
+        row[colName] = defaultValue === '__NOW__' ? getSqliteLocalTimestamp() : defaultValue;
+      }
+    }
+  }
+
   private handleInsert(sql: string, params: SqlParam[]): RunResult {
     const match = /^INSERT\s+(?:OR\s+(IGNORE)\s+)?INTO\s+(\w+)\s*\(([^)]+)\)\s*VALUES\s*\(([\s\S]+)\)$/i.exec(sql);
     if (!match) return { lastInsertRowId: 0, changes: 0 };
@@ -528,7 +570,8 @@ class WebDatabaseAdapter implements DbAdapter {
     });
 
     if (newRow.id === undefined || newRow.id === null) {
-      const nextId = this.state.autoInc[tableName] ?? 1;
+      const maxExisting = rows.reduce((m, r) => Math.max(m, Number(r.id ?? 0)), 0);
+      const nextId = Math.max(this.state.autoInc[tableName] ?? 1, maxExisting + 1);
       newRow.id = nextId;
       this.state.autoInc[tableName] = nextId + 1;
     } else if (typeof newRow.id === 'number') {

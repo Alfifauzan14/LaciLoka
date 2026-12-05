@@ -1,22 +1,19 @@
 import { create } from 'zustand';
+import { formatUnitShort } from '../constants/units';
 import type {
   CartItem,
   Customer,
-  DiscountType,
   Product,
   ProductVariant,
 } from '../types/models';
 import {
-  calculateFixedDiscount,
   calculateItemCost,
   calculateItemSubtotal,
-  calculatePercentDiscount,
   calculatePpn,
 } from '../utils/currency';
 
 export interface CartTotals {
   subtotal: number;
-  discountAmount: number;
   taxAmount: number;
   totalAmount: number;
   totalCost: number;
@@ -30,8 +27,6 @@ export interface AddCartItemResult {
 
 interface CartState {
   items: CartItem[];
-  discountType: DiscountType;
-  discountValue: number;
   selectedCustomer: Customer | null;
   tableNo: string;
   addItem: (
@@ -44,7 +39,6 @@ interface CartState {
   removeItem: (key: string) => void;
   removeProductItems: (productId: number) => void;
   syncProductInCart: (product: Product, variants?: ProductVariant[]) => void;
-  setDiscount: (type: DiscountType, value: number) => void;
   setCustomer: (customer: Customer | null) => void;
   setTableNo: (tableNo: string) => void;
   clearCart: () => void;
@@ -62,8 +56,6 @@ export function buildCartItemKey(productId: number, variantId: number | null): s
 
 export const useCartStore = create<CartState>((set, get) => ({
   items: [],
-  discountType: 'NONE',
-  discountValue: 0,
   selectedCustomer: null,
   tableNo: '',
 
@@ -90,7 +82,7 @@ export const useCartStore = create<CartState>((set, get) => ({
       if (nextQty > availableStock) {
         return {
           ok: false,
-          error: `Stok tidak mencukupi (tersisa ${availableStock} ${product.unit_type}).`,
+          error: `Stok tidak mencukupi (tersisa ${availableStock} ${formatUnitShort(product.unit_type)}).`,
         };
       }
     }
@@ -234,21 +226,6 @@ export const useCartStore = create<CartState>((set, get) => ({
     });
   },
 
-  setDiscount: (discountType, discountValue) => {
-    if (discountType === 'NONE' || !Number.isFinite(discountValue) || discountValue <= 0) {
-      set({ discountType: 'NONE', discountValue: 0 });
-      return;
-    }
-    const normalizedValue =
-      discountType === 'PERCENT'
-        ? Math.round(Math.min(100, Math.max(0, discountValue)) * 100) / 100
-        : Math.round(Math.max(0, discountValue));
-    set({
-      discountType,
-      discountValue: normalizedValue,
-    });
-  },
-
   setCustomer: (selectedCustomer) => {
     set({ selectedCustomer });
   },
@@ -260,15 +237,13 @@ export const useCartStore = create<CartState>((set, get) => ({
   clearCart: () => {
     set({
       items: [],
-      discountType: 'NONE',
-      discountValue: 0,
       selectedCustomer: null,
       tableNo: '',
     });
   },
 
   getTotals: (ppnEnabled, ppnRate) => {
-    const { items, discountType, discountValue } = get();
+    const { items } = get();
     const subtotal = items.reduce(
       (sum, item) => sum + calculateItemSubtotal(item.qty, item.unit_price),
       0
@@ -278,21 +253,12 @@ export const useCartStore = create<CartState>((set, get) => ({
       0
     );
 
-    let discountAmount = 0;
-    if (discountType === 'PERCENT') {
-      discountAmount = calculatePercentDiscount(subtotal, discountValue);
-    } else if (discountType === 'FIXED') {
-      discountAmount = calculateFixedDiscount(subtotal, discountValue);
-    }
-
-    const afterDiscount = Math.max(0, subtotal - discountAmount);
-    const taxAmount = ppnEnabled ? calculatePpn(afterDiscount, ppnRate) : 0;
-    const totalAmount = afterDiscount + taxAmount;
-    const profitAmount = afterDiscount - totalCost;
+    const taxAmount = ppnEnabled ? calculatePpn(subtotal, ppnRate) : 0;
+    const totalAmount = subtotal + taxAmount;
+    const profitAmount = subtotal - totalCost;
 
     return {
       subtotal,
-      discountAmount,
       taxAmount,
       totalAmount,
       totalCost,

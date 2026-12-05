@@ -15,15 +15,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { BarChart } from 'react-native-gifted-charts';
 import {
   Button,
+  CalendarDatePickerModal,
   Card,
   CurrencyText,
   EmptyState,
   HorizontalChipScroll,
-  Input,
-  Modal,
 } from '../../components/common';
 import {
   colors,
+  fontFamilies,
+  headerControl,
   radius,
   spacing,
   tabularNumsStyle,
@@ -47,8 +48,7 @@ import type {
   TopCustomerStat,
 } from '../../types/models';
 import { formatRupiah } from '../../utils/currency';
-import { getSqliteLocalTimestamp } from '../../utils/date';
-import { sanitizeDateInput } from '../../utils/inputSanitizer';
+import { formatDateId, getSqliteLocalTimestamp } from '../../utils/date';
 
 type NavParams = Record<string, object | undefined>;
 type PeriodKey = 'today' | '7days' | 'month' | 'custom';
@@ -108,6 +108,13 @@ function getPeriodRange(
   };
 }
 
+function formatMarginPercent(profit: number, revenue: number): string {
+  if (revenue <= 0) return '0%';
+  const pct = (profit / revenue) * 100;
+  const rounded = Math.round(pct * 10) / 10;
+  return `${Number.isInteger(rounded) ? rounded : String(rounded).replace('.', ',')}%`;
+}
+
 export default function ReportScreen(): React.JSX.Element {
   const navigation = useNavigation<NavigationProp<NavParams>>();
   const { width: windowWidth } = useWindowDimensions();
@@ -116,10 +123,7 @@ export default function ReportScreen(): React.JSX.Element {
   const [period, setPeriod] = useState<PeriodKey>('today');
   const [customStart, setCustomStart] = useState(todayStr);
   const [customEnd, setCustomEnd] = useState(todayStr);
-  const [customModalOpen, setCustomModalOpen] = useState(false);
-  const [draftStart, setDraftStart] = useState(todayStr);
-  const [draftEnd, setDraftEnd] = useState(todayStr);
-  const [dateError, setDateError] = useState<string | null>(null);
+  const [calendarOpen, setCalendarOpen] = useState(false);
 
   const [activeTab, setActiveTab] = useState<AnalyticsTab>('products');
   const [loading, setLoading] = useState(true);
@@ -197,58 +201,22 @@ export default function ReportScreen(): React.JSX.Element {
     }
   };
 
-  const applyPresetRange = (preset: 'lastMonth' | '30days' | 'thisYear') => {
-    const now = new Date();
-    setDateError(null);
-    if (preset === 'lastMonth') {
-      const start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-      const end = new Date(now.getFullYear(), now.getMonth(), 0);
-      setDraftStart(toDateStr(start));
-      setDraftEnd(toDateStr(end));
-      return;
-    }
-    if (preset === '30days') {
-      const start = new Date(now);
-      start.setDate(now.getDate() - 29);
-      setDraftStart(toDateStr(start));
-      setDraftEnd(toDateStr(now));
-      return;
-    }
-    const start = new Date(now.getFullYear(), 0, 1);
-    setDraftStart(toDateStr(start));
-    setDraftEnd(toDateStr(now));
-  };
-
-  const handleApplyCustomRange = () => {
-    const startVal = draftStart.trim();
-    const endVal = draftEnd.trim();
-
-    if (!isValidIsoDate(startVal)) {
-      const msg = 'Format tanggal mulai tidak valid. Gunakan format YYYY-MM-DD yang benar.';
-      setDateError(msg);
-      showToast('error', 'Tanggal Tidak Valid', msg);
-      return;
-    }
-    if (!isValidIsoDate(endVal)) {
-      const msg = 'Format tanggal selesai tidak valid. Gunakan format YYYY-MM-DD yang benar.';
-      setDateError(msg);
-      showToast('error', 'Tanggal Tidak Valid', msg);
-      return;
-    }
-    if (startVal > endVal) {
-      const msg = 'Tanggal mulai tidak boleh lebih besar dari tanggal selesai.';
-      setDateError(msg);
-      showToast('error', 'Rentang Tanggal Salah', msg);
-      return;
-    }
-
-    setDateError(null);
-    setCustomStart(startVal);
-    setCustomEnd(endVal);
+  const handleCalendarConfirm = (startDate: string, endDate: string) => {
+    setCustomStart(startDate);
+    setCustomEnd(endDate);
     setPeriod('custom');
-    setCustomModalOpen(false);
-    showToast('info', 'Periode Diperbarui', `Menampilkan laporan ${startVal} s/d ${endVal}.`);
+    setCalendarOpen(false);
+    const label =
+      startDate === endDate
+        ? formatDateId(startDate)
+        : `${formatDateId(startDate)} - ${formatDateId(endDate)}`;
+    showToast('info', 'Periode Diperbarui', `Menampilkan laporan ${label}.`);
   };
+
+  const formattedRangeLabel =
+    range.startDate === range.endDate
+      ? formatDateId(range.startDate)
+      : `${formatDateId(range.startDate)} - ${formatDateId(range.endDate)}`;
 
   const hasChartData = trend.some((t) => t.revenue > 0);
   const maxTrend = Math.max(...trend.map((t) => t.revenue), 1);
@@ -261,40 +229,60 @@ export default function ReportScreen(): React.JSX.Element {
       : 18;
   const chartSpacing =
     barCount <= 7
-      ? Math.max(10, Math.min(20, Math.floor((availableChartWidth - chartBarWidth * barCount) / barCount)))
+      ? Math.max(
+          10,
+          Math.min(20, Math.floor((availableChartWidth - chartBarWidth * barCount) / barCount))
+        )
       : 12;
+
+  const isNegativeProfit = summary.profit < 0;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.header} testID="screen-header">
-        <Text style={styles.title}>Laporan Keuangan</Text>
+        <Text style={styles.title} numberOfLines={1}>
+          Laporan
+        </Text>
         <View style={styles.headerBtns}>
           <Pressable
             onPress={() => navigation.navigate('TransactionHistory')}
+            hitSlop={6}
+            testID="report-history-btn"
             style={({ pressed }) => [styles.historyBtn, pressed && styles.headerBtnPressed]}
             accessibilityRole="button"
+            accessibilityLabel="Riwayat Nota"
           >
-            <Ionicons name="receipt-outline" size={18} color={colors.card} />
-            <Text style={styles.historyBtnText}>Riwayat Nota</Text>
+            <Ionicons name="receipt-outline" size={15} color={colors.card} />
+            <Text style={styles.historyBtnText} numberOfLines={1}>
+              Riwayat
+            </Text>
           </Pressable>
           <Pressable
             onPress={() => void handleExportCsv()}
             disabled={exporting}
-            style={({ pressed }) => [styles.exportBtn, pressed && styles.headerBtnPressed]}
+            hitSlop={6}
+            testID="report-export-btn"
+            style={({ pressed }) => [
+              styles.exportBtn,
+              exporting && styles.exportBtnDisabled,
+              pressed && styles.headerBtnPressed,
+            ]}
             accessibilityRole="button"
+            accessibilityLabel="Export CSV"
           >
             {exporting ? (
-              <ActivityIndicator size="small" color={colors.primaryDark} />
+              <ActivityIndicator size="small" color={colors.card} />
             ) : (
-              <Ionicons name="download-outline" size={18} color={colors.primaryDark} />
+              <Ionicons name="download-outline" size={15} color={colors.card} />
             )}
-            <Text style={styles.exportBtnText}>Export CSV</Text>
+            <Text style={styles.exportBtnText} numberOfLines={1}>
+              Export
+            </Text>
           </Pressable>
         </View>
       </View>
 
       <ScrollView style={styles.body} contentContainerStyle={styles.content}>
-
         <HorizontalChipScroll contentContainerStyle={styles.periodRow}>
           {(
             [
@@ -310,14 +298,12 @@ export default function ReportScreen(): React.JSX.Element {
                 key={item.key}
                 onPress={() => {
                   if (item.key === 'custom') {
-                    setDraftStart(customStart);
-                    setDraftEnd(customEnd);
-                    setDateError(null);
-                    setCustomModalOpen(true);
+                    setCalendarOpen(true);
                   } else {
                     setPeriod(item.key);
                   }
                 }}
+                testID={`report-period-${item.key}`}
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
                 style={[styles.periodChip, active && styles.periodChipActive]}
@@ -330,9 +316,25 @@ export default function ReportScreen(): React.JSX.Element {
           })}
         </HorizontalChipScroll>
 
-        <Text style={styles.rangeCaption}>
-          Periode: {range.startDate} s/d {range.endDate}
-        </Text>
+        <Pressable
+          onPress={() => setCalendarOpen(true)}
+          testID="report-date-range-pill"
+          accessibilityRole="button"
+          accessibilityLabel={`Ubah rentang tanggal, saat ini ${formattedRangeLabel}`}
+          style={({ pressed }) => [
+            styles.dateRangePill,
+            period === 'custom' && styles.dateRangePillActive,
+            pressed && styles.dateRangePillPressed,
+          ]}
+        >
+          <View style={styles.dateRangeLeft}>
+            <Ionicons name="calendar-outline" size={16} color={colors.primary} />
+            <Text style={[styles.dateRangeText, tabularNumsStyle]} numberOfLines={1}>
+              {formattedRangeLabel}
+            </Text>
+          </View>
+          <Text style={styles.dateRangeAction}>Ubah</Text>
+        </Pressable>
 
         {errorMessage ? (
           <Card style={styles.errorBanner}>
@@ -355,55 +357,148 @@ export default function ReportScreen(): React.JSX.Element {
           </View>
         ) : (
           <>
-            <Card style={styles.summaryCard}>
-              <View style={styles.summaryTopRow}>
-                <View style={styles.flex1}>
-                  <Text style={styles.summaryLabel}>Total Omzet</Text>
-                  <CurrencyText amount={summary.revenue} style={styles.summaryBig} />
+            <View style={styles.heroMetricsRow}>
+              <Card style={[styles.heroMetricCard, styles.heroRevenueCard]}>
+                <View style={styles.heroCardHeader}>
+                  <Text style={styles.heroLabel}>Omzet</Text>
+                  <View style={[styles.heroIconWrap, { backgroundColor: colors.primarySoft }]}>
+                    <Ionicons name="wallet-outline" size={16} color={colors.primary} />
+                  </View>
                 </View>
-                <View style={styles.flex1}>
-                  <Text style={styles.summaryLabel}>Laba Bersih</Text>
-                  <CurrencyText amount={summary.profit} style={styles.summaryProfit} />
-                </View>
-              </View>
+                <CurrencyText
+                  amount={summary.revenue}
+                  style={styles.heroRevenueValue}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.65}
+                />
+                <Text style={styles.heroSubCaption} numberOfLines={1}>
+                  Total penjualan lunas
+                </Text>
+              </Card>
 
-              <View style={styles.divider} />
+              <Card
+                style={[
+                  styles.heroMetricCard,
+                  isNegativeProfit ? styles.heroLossCard : styles.heroProfitCard,
+                ]}
+              >
+                <View style={styles.heroCardHeader}>
+                  <Text style={styles.heroLabel}>Laba Bersih</Text>
+                  <View
+                    style={[
+                      styles.heroIconWrap,
+                      {
+                        backgroundColor: isNegativeProfit
+                          ? colors.dangerSoft
+                          : colors.successSoft,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name={isNegativeProfit ? 'trending-down-outline' : 'trending-up-outline'}
+                      size={16}
+                      color={isNegativeProfit ? colors.dangerText : colors.successText}
+                    />
+                  </View>
+                </View>
+                <CurrencyText
+                  amount={summary.profit}
+                  style={isNegativeProfit ? styles.heroLossValue : styles.heroProfitValue}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.65}
+                />
+                <Text
+                  style={[
+                    styles.heroSubCaption,
+                    tabularNumsStyle,
+                    summary.revenue > 0 &&
+                      (isNegativeProfit ? styles.marginLossText : styles.marginProfitText),
+                  ]}
+                  numberOfLines={1}
+                >
+                  {summary.revenue > 0
+                    ? `Margin ${formatMarginPercent(summary.profit, summary.revenue)}`
+                    : 'Belum ada penjualan'}
+                </Text>
+              </Card>
+            </View>
 
-              <View style={styles.detailGrid}>
-                <View style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>Modal (HPP)</Text>
-                  <CurrencyText amount={summary.totalCost} style={styles.detailValue} />
+            <Card style={styles.secondaryStripCard}>
+              <View style={styles.secondaryStripRow}>
+                <View style={styles.secondaryCol}>
+                  <Text style={styles.secondaryLabel}>Total HPP</Text>
+                  <CurrencyText
+                    amount={summary.totalCost}
+                    style={styles.secondaryValue}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.75}
+                  />
                 </View>
-                <View style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>Total Diskon</Text>
-                  <CurrencyText amount={summary.totalDiscount} style={styles.detailValue} />
-                </View>
-                <View style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>Total PPN</Text>
-                  <CurrencyText amount={summary.totalTax} style={styles.detailValue} />
-                </View>
-                <View style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>Jumlah Transaksi</Text>
-                  <Text style={[styles.detailValue, tabularNumsStyle]}>
-                    {summary.txCount} transaksi
+
+                <View style={styles.verticalDivider} />
+
+                <View style={styles.secondaryCol}>
+                  <Text style={styles.secondaryLabel}>Transaksi</Text>
+                  <Text style={[styles.secondaryValue, tabularNumsStyle]} numberOfLines={1}>
+                    {summary.txCount} nota
                   </Text>
                 </View>
+
+                {summary.totalTax > 0 ? (
+                  <>
+                    <View style={styles.verticalDivider} />
+                    <View style={styles.secondaryCol}>
+                      <Text style={styles.secondaryLabel}>Total PPN</Text>
+                      <CurrencyText
+                        amount={summary.totalTax}
+                        style={styles.secondaryValue}
+                        numberOfLines={1}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.75}
+                      />
+                    </View>
+                  </>
+                ) : null}
               </View>
+            </Card>
 
-              <View style={styles.divider} />
-
+            <Card style={styles.paymentCard}>
               <Text style={styles.subHeading}>Metode Pembayaran</Text>
-              <View style={styles.paymentBreakdown}>
-                <View style={styles.paymentItem}>
-                  <Text style={styles.paymentLabel}>Tunai</Text>
+              <View style={styles.paymentList}>
+                <View style={styles.paymentRow}>
+                  <View style={styles.paymentMethodLeft}>
+                    <View style={styles.paymentIconWrap}>
+                      <Ionicons name="cash-outline" size={16} color={colors.primary} />
+                    </View>
+                    <Text style={styles.paymentLabel}>Tunai</Text>
+                  </View>
                   <CurrencyText amount={summary.cashTotal} style={styles.paymentVal} />
                 </View>
-                <View style={styles.paymentItem}>
-                  <Text style={styles.paymentLabel}>QRIS</Text>
+
+                <View style={styles.divider} />
+
+                <View style={styles.paymentRow}>
+                  <View style={styles.paymentMethodLeft}>
+                    <View style={styles.paymentIconWrap}>
+                      <Ionicons name="qr-code-outline" size={16} color={colors.primary} />
+                    </View>
+                    <Text style={styles.paymentLabel}>QRIS</Text>
+                  </View>
                   <CurrencyText amount={summary.qrisTotal} style={styles.paymentVal} />
                 </View>
-                <View style={styles.paymentItem}>
-                  <Text style={styles.paymentLabel}>Transfer</Text>
+
+                <View style={styles.divider} />
+
+                <View style={styles.paymentRow}>
+                  <View style={styles.paymentMethodLeft}>
+                    <View style={styles.paymentIconWrap}>
+                      <Ionicons name="swap-horizontal-outline" size={16} color={colors.primary} />
+                    </View>
+                    <Text style={styles.paymentLabel}>Transfer Bank</Text>
+                  </View>
                   <CurrencyText amount={summary.transferTotal} style={styles.paymentVal} />
                 </View>
               </View>
@@ -623,85 +718,13 @@ export default function ReportScreen(): React.JSX.Element {
         )}
       </ScrollView>
 
-      <Modal
-        visible={customModalOpen}
-        onClose={() => {
-          setDateError(null);
-          setCustomModalOpen(false);
-        }}
-        title="Pilih Rentang Tanggal"
-      >
-        <View style={styles.modalBody}>
-          <Text style={styles.presetLabel}>Pilihan Cepat</Text>
-          <View style={styles.presetRow}>
-            <Pressable
-              onPress={() => applyPresetRange('lastMonth')}
-              style={styles.presetChip}
-              accessibilityRole="button"
-            >
-              <Text style={styles.presetChipText}>Bulan Lalu</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => applyPresetRange('30days')}
-              style={styles.presetChip}
-              accessibilityRole="button"
-            >
-              <Text style={styles.presetChipText}>30 Hari</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => applyPresetRange('thisYear')}
-              style={styles.presetChip}
-              accessibilityRole="button"
-            >
-              <Text style={styles.presetChipText}>Tahun Ini</Text>
-            </Pressable>
-          </View>
-
-          <Input
-            label="Tanggal Mulai (YYYY-MM-DD)"
-            value={draftStart}
-            onChangeText={(text) => {
-              setDraftStart(sanitizeDateInput(text));
-              if (dateError) setDateError(null);
-            }}
-            maxLength={10}
-            placeholder="2026-12-01"
-          />
-          <Input
-            label="Tanggal Selesai (YYYY-MM-DD)"
-            value={draftEnd}
-            onChangeText={(text) => {
-              setDraftEnd(sanitizeDateInput(text));
-              if (dateError) setDateError(null);
-            }}
-            maxLength={10}
-            placeholder="2026-12-03"
-          />
-
-          {dateError ? (
-            <View style={styles.inlineErrorBox}>
-              <Text style={styles.inlineErrorText}>{dateError}</Text>
-            </View>
-          ) : null}
-
-          <View style={styles.modalActions}>
-            <Button
-              title="Batal"
-              variant="outline"
-              onPress={() => {
-                setDateError(null);
-                setCustomModalOpen(false);
-              }}
-              style={styles.flex1}
-            />
-            <Button
-              title="Terapkan"
-              onPress={handleApplyCustomRange}
-              style={styles.flex1}
-            />
-          </View>
-        </View>
-      </Modal>
+      <CalendarDatePickerModal
+        visible={calendarOpen}
+        initialStartDate={range.startDate}
+        initialEndDate={range.endDate}
+        onConfirm={handleCalendarConfirm}
+        onClose={() => setCalendarOpen(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -721,50 +744,65 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
     backgroundColor: colors.primary,
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.md,
-    gap: spacing.sm,
+    paddingVertical: spacing.md,
   },
   title: {
     ...typography.h1,
     color: colors.card,
+    flexShrink: 1,
   },
   headerBtns: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
+    flexShrink: 0,
   },
   historyBtn: {
-    flex: 1,
-    minHeight: 48,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.pill,
+    height: headerControl.height,
+    paddingHorizontal: headerControl.paddingHorizontal,
+    borderRadius: headerControl.borderRadius,
     backgroundColor: colors.primaryDark,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: spacing.xs + 2,
+    gap: spacing.xs + 1,
   },
   historyBtnText: {
-    ...typography.bodyBold,
+    fontFamily: fontFamilies.semiBold,
+    fontWeight: '600',
+    fontSize: headerControl.fontSize,
+    lineHeight: 16,
     color: colors.card,
   },
   exportBtn: {
-    flex: 1,
-    minHeight: 48,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.card,
+    height: headerControl.height,
+    paddingHorizontal: headerControl.paddingHorizontal,
+    borderRadius: headerControl.borderRadius,
+    backgroundColor: colors.primaryDark,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: spacing.xs + 2,
+    gap: spacing.xs + 1,
+  },
+  exportBtnDisabled: {
+    opacity: 0.7,
   },
   exportBtnText: {
-    ...typography.bodyBold,
-    color: colors.primaryDark,
+    fontFamily: fontFamilies.semiBold,
+    fontWeight: '600',
+    fontSize: headerControl.fontSize,
+    lineHeight: 16,
+    color: colors.card,
   },
   headerBtnPressed: {
     opacity: 0.85,
@@ -773,7 +811,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   periodChip: {
-    minHeight: 48,
+    minHeight: 44,
     paddingHorizontal: spacing.md,
     borderRadius: radius.pill,
     backgroundColor: colors.card,
@@ -787,14 +825,51 @@ const styles = StyleSheet.create({
   },
   periodText: {
     ...typography.bodyBold,
+    fontSize: 13,
     color: colors.textPrimary,
   },
   periodTextActive: {
     color: colors.card,
   },
-  rangeCaption: {
+  dateRangePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    minHeight: 44,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  dateRangePillActive: {
+    backgroundColor: colors.primarySoft,
+    borderColor: colors.primary,
+  },
+  dateRangePillPressed: {
+    opacity: 0.85,
+  },
+  dateRangeLeft: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  dateRangeText: {
+    ...typography.bodyBold,
+    fontSize: 13,
+    color: colors.textPrimary,
+    flexShrink: 1,
+  },
+  dateRangeAction: {
     ...typography.caption,
-    color: colors.textSecondary,
+    fontFamily: fontFamilies.semiBold,
+    fontWeight: '600',
+    color: colors.primary,
+    flexShrink: 0,
   },
   errorBanner: {
     backgroundColor: colors.dangerSoft,
@@ -821,73 +896,140 @@ const styles = StyleSheet.create({
     ...typography.body,
     color: colors.textSecondary,
   },
-  summaryCard: {
-    padding: spacing.lg,
-    gap: spacing.md,
-  },
-  summaryTopRow: {
+  heroMetricsRow: {
     flexDirection: 'row',
     gap: spacing.md,
   },
-  flex1: {
+  heroMetricCard: {
     flex: 1,
+    minWidth: 0,
+    padding: spacing.md,
+    gap: spacing.xs + 2,
   },
-  summaryLabel: {
+  heroRevenueCard: {
+    borderColor: colors.primarySoft,
+  },
+  heroProfitCard: {
+    borderColor: colors.successSoft,
+  },
+  heroLossCard: {
+    borderColor: colors.dangerBorder,
+  },
+  heroCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.xs,
+  },
+  heroLabel: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    flexShrink: 1,
+  },
+  heroIconWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  heroRevenueValue: {
+    ...typography.h1,
+    color: colors.primary,
+  },
+  heroProfitValue: {
+    ...typography.h1,
+    color: colors.successText,
+  },
+  heroLossValue: {
+    ...typography.h1,
+    color: colors.dangerText,
+  },
+  heroSubCaption: {
     ...typography.caption,
     color: colors.textSecondary,
   },
-  summaryBig: {
-    ...typography.h1,
-    color: colors.primary,
-    marginTop: 2,
-  },
-  summaryProfit: {
-    ...typography.h1,
+  marginProfitText: {
     color: colors.successText,
-    marginTop: 2,
   },
-  divider: {
-    height: 1,
-    backgroundColor: colors.border,
+  marginLossText: {
+    color: colors.dangerText,
   },
-  detailGrid: {
-    gap: spacing.xs + 2,
+  secondaryStripCard: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
   },
-  detailRow: {
+  secondaryStripRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
   },
-  detailLabel: {
-    ...typography.body,
+  secondaryCol: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
+    paddingHorizontal: spacing.xs,
+    gap: 2,
+  },
+  secondaryLabel: {
+    ...typography.caption,
     color: colors.textSecondary,
   },
-  detailValue: {
+  secondaryValue: {
     ...typography.bodyBold,
     color: colors.textPrimary,
+  },
+  verticalDivider: {
+    width: 1,
+    alignSelf: 'stretch',
+    backgroundColor: colors.border,
+  },
+  paymentCard: {
+    padding: spacing.md,
+    gap: spacing.sm,
   },
   subHeading: {
     ...typography.bodyBold,
     color: colors.textPrimary,
   },
-  paymentBreakdown: {
-    flexDirection: 'row',
-    gap: spacing.sm,
+  paymentList: {
+    gap: spacing.xs + 2,
   },
-  paymentItem: {
-    flex: 1,
-    backgroundColor: colors.canvas,
+  paymentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    paddingVertical: spacing.xs,
+  },
+  paymentMethodLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    flexShrink: 1,
+  },
+  paymentIconWrap: {
+    width: 30,
+    height: 30,
     borderRadius: radius.sm,
-    padding: spacing.sm,
-    gap: 2,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   paymentLabel: {
-    ...typography.caption,
-    color: colors.textSecondary,
+    ...typography.body,
+    color: colors.textPrimary,
   },
   paymentVal: {
-    ...typography.caption,
+    ...typography.bodyBold,
     color: colors.textPrimary,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: colors.border,
+  },
+  flex1: {
+    flex: 1,
   },
   chartCard: {
     padding: spacing.lg,
@@ -974,7 +1116,7 @@ const styles = StyleSheet.create({
   },
   tabBtn: {
     flex: 1,
-    minHeight: 48,
+    minHeight: 44,
     borderRadius: radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1037,46 +1179,5 @@ const styles = StyleSheet.create({
   analyticsAmount: {
     ...typography.bodyBold,
     color: colors.primary,
-  },
-  modalBody: {
-    gap: spacing.md,
-  },
-  presetLabel: {
-    ...typography.caption,
-    color: colors.textSecondary,
-  },
-  presetRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-  },
-  presetChip: {
-    minHeight: 48,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.pill,
-    backgroundColor: colors.primarySoft,
-    borderWidth: 1,
-    borderColor: colors.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  presetChipText: {
-    ...typography.caption,
-    color: colors.primary,
-  },
-  inlineErrorBox: {
-    backgroundColor: colors.dangerSoft,
-    borderWidth: 1,
-    borderColor: colors.dangerBorder,
-    borderRadius: radius.sm,
-    padding: spacing.sm,
-  },
-  inlineErrorText: {
-    ...typography.caption,
-    color: colors.dangerText,
-  },
-  modalActions: {
-    flexDirection: 'row',
-    gap: spacing.md,
   },
 });

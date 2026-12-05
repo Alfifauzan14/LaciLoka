@@ -30,6 +30,7 @@ import {
   touchTarget,
   typography,
 } from '../../constants/theme';
+import { formatUnitShort, isDecimalUnit } from '../../constants/units';
 import { getCustomers } from '../../db/repositories/customerRepo';
 import {
   getCategories,
@@ -74,8 +75,6 @@ export const CashierScreen: React.FC = () => {
   const loadSettings = useSettingsStore((s) => s.loadSettings);
 
   const items = useCartStore((s) => s.items);
-  const discountType = useCartStore((s) => s.discountType);
-  const discountValue = useCartStore((s) => s.discountValue);
   const selectedCustomer = useCartStore((s) => s.selectedCustomer);
   const tableNo = useCartStore((s) => s.tableNo);
   const addItem = useCartStore((s) => s.addItem);
@@ -297,7 +296,7 @@ export const CashierScreen: React.FC = () => {
           showToast(
             'warning',
             'Stok Tidak Cukup',
-            `Sisa stok "${product.name}" hanya ${product.stock_qty} ${product.unit_type}.`
+            `Sisa stok "${product.name}" hanya ${product.stock_qty} ${formatUnitShort(product.unit_type)}.`
           );
           return false;
         }
@@ -318,10 +317,7 @@ export const CashierScreen: React.FC = () => {
         setVariantProduct(product);
         return;
       }
-      if (
-        featureFlags.enableWeightUnits &&
-        (product.unit_type === 'kg' || product.unit_type === 'liter')
-      ) {
+      if (featureFlags.enableWeightUnits && isDecimalUnit(product.unit_type)) {
         if (featureFlags.trackStock && product.track_stock === 1 && product.stock_qty <= 0) {
           showToast('warning', 'Stok Habis', `Stok "${product.name}" sudah habis.`);
           return;
@@ -389,10 +385,7 @@ export const CashierScreen: React.FC = () => {
           setVariantProduct(result.product);
           return;
         }
-        if (
-          featureFlags.enableWeightUnits &&
-          (result.product.unit_type === 'kg' || result.product.unit_type === 'liter')
-        ) {
+        if (featureFlags.enableWeightUnits && isDecimalUnit(result.product.unit_type)) {
           handlePressProduct(result.product);
           return;
         }
@@ -480,9 +473,9 @@ export const CashierScreen: React.FC = () => {
           table_no: tableNo.trim() || null,
           items: preparedItems,
           subtotal: currentTotals.subtotal,
-          discount_type: discountType,
-          discount_value: discountValue,
-          discount_amount: currentTotals.discountAmount,
+          discount_type: 'NONE',
+          discount_value: 0,
+          discount_amount: 0,
           tax_rate: ppnEnabled ? ppnRate : 0,
           tax_amount: currentTotals.taxAmount,
           total_amount: currentTotals.totalAmount,
@@ -587,9 +580,9 @@ export const CashierScreen: React.FC = () => {
           table_no: featureFlags.enableRestoMode ? tableNo.trim() || null : null,
           items: preparedItems,
           subtotal: currentTotals.subtotal,
-          discount_type: discountType,
-          discount_value: discountValue,
-          discount_amount: currentTotals.discountAmount,
+          discount_type: 'NONE',
+          discount_value: 0,
+          discount_amount: 0,
           tax_rate: ppnEnabled ? ppnRate : 0,
           tax_amount: currentTotals.taxAmount,
           total_amount: currentTotals.totalAmount,

@@ -13,7 +13,15 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Card, EmptyState, Input, Modal } from '../../components/common';
-import { colors, radius, spacing, touchTarget, typography } from '../../constants/theme';
+import {
+  colors,
+  fontFamilies,
+  headerControl,
+  radius,
+  spacing,
+  touchTarget,
+  typography,
+} from '../../constants/theme';
 import { createCustomer, getCustomers } from '../../db/repositories/customerRepo';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
 import { showToast } from '../../store/useFeedbackStore';
@@ -108,19 +116,26 @@ export default function CustomerListScreen(): React.JSX.Element {
       <View style={styles.header} testID="screen-header">
         <Pressable
           onPress={() => navigation.goBack()}
-          style={styles.backBtn}
+          hitSlop={6}
+          style={({ pressed }) => [styles.backBtn, pressed && styles.pressed]}
           accessibilityRole="button"
           accessibilityLabel="Kembali"
         >
-          <Ionicons name="arrow-back" size={22} color={colors.card} />
+          <Ionicons name="arrow-back" size={headerControl.iconSize} color={colors.card} />
         </Pressable>
-        <Text style={styles.title}>Data Pelanggan</Text>
-        <Button
-          title="+ Tambah"
-          variant="accent"
+        <Text style={styles.title} numberOfLines={1}>
+          Data Pelanggan
+        </Text>
+        <Pressable
           onPress={handleOpenCreateModal}
-          style={styles.addBtn}
-        />
+          hitSlop={6}
+          style={({ pressed }) => [styles.addBtn, pressed && styles.pressed]}
+          accessibilityRole="button"
+          accessibilityLabel="+ Tambah"
+        >
+          <Ionicons name="add" size={headerControl.iconSize} color={colors.card} />
+          <Text style={styles.addBtnText}>Tambah</Text>
+        </Pressable>
       </View>
 
       <View style={styles.body}>
@@ -294,13 +309,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
     backgroundColor: colors.primary,
+    gap: spacing.sm,
   },
   backBtn: {
-    minWidth: touchTarget.minWidth,
-    minHeight: touchTarget.minHeight,
+    width: headerControl.minWidth,
+    height: headerControl.height,
+    borderRadius: headerControl.borderRadius,
+    backgroundColor: colors.primaryDark,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -308,10 +328,24 @@ const styles = StyleSheet.create({
     ...typography.h2,
     color: colors.card,
     flex: 1,
-    marginLeft: spacing.xs,
   },
   addBtn: {
-    paddingHorizontal: spacing.md,
+    height: headerControl.height,
+    paddingHorizontal: headerControl.paddingHorizontal,
+    borderRadius: headerControl.borderRadius,
+    backgroundColor: colors.primaryDark,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+  },
+  addBtnText: {
+    fontSize: headerControl.fontSize,
+    fontFamily: fontFamilies.bold,
+    fontWeight: '700',
+    color: colors.card,
   },
   searchWrap: {
     flexDirection: 'row',

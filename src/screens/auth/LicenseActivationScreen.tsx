@@ -15,7 +15,14 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Card, Input } from '../../components/common';
 import { TRIAL_TX_LIMIT } from '../../constants/config';
-import { colors, radius, spacing, tabularNumsStyle, typography } from '../../constants/theme';
+import {
+  colors,
+  headerControl,
+  radius,
+  spacing,
+  tabularNumsStyle,
+  typography,
+} from '../../constants/theme';
 import { getTransactionCount } from '../../db/repositories/transactionRepo';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
 import {
@@ -221,17 +228,18 @@ export function LicenseActivationScreen({ navigation, route }: Props) {
           {canDismiss ? (
             <Pressable
               onPress={navigateNextAfterAuth}
-              style={styles.backBtn}
+              hitSlop={6}
+              style={({ pressed }) => [styles.backBtn, pressed && styles.backBtnPressed]}
               accessibilityRole="button"
               accessibilityLabel="Kembali"
             >
-              <Ionicons name="arrow-back" size={22} color={colors.card} />
+              <Ionicons name="arrow-back" size={headerControl.iconSize} color={colors.card} />
             </Pressable>
           ) : (
-            <View style={styles.backBtn} />
+            <View style={styles.headerSpacer} />
           )}
           <Text style={styles.topHeaderTitle}>Aktivasi Lisensi</Text>
-          <View style={styles.backBtn} />
+          <View style={styles.headerSpacer} />
         </View>
       ) : null}
 
@@ -413,10 +421,21 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
   },
   backBtn: {
-    minWidth: 48,
-    minHeight: 48,
+    height: headerControl.height,
+    minWidth: headerControl.minWidth,
+    borderRadius: headerControl.borderRadius,
+    backgroundColor: colors.primaryDark,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  backBtnPressed: {
+    opacity: 0.85,
+  },
+  headerSpacer: {
+    width: headerControl.minWidth,
+    height: headerControl.height,
   },
   topHeaderTitle: {
     ...typography.h2,

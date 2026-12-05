@@ -26,10 +26,10 @@ import {
 } from '../../components/common';
 import {
   colors,
+  headerControl,
   radius,
   spacing,
   tabularNumsStyle,
-  touchTarget,
   typography,
 } from '../../constants/theme';
 import {
@@ -197,13 +197,16 @@ export default function CustomerDetailScreen(): React.JSX.Element {
       <View style={styles.header} testID="screen-header">
         <Pressable
           onPress={() => navigation.goBack()}
-          style={styles.iconBtn}
+          hitSlop={6}
+          style={({ pressed }) => [styles.headerActionPill, pressed && styles.pressed]}
           accessibilityRole="button"
           accessibilityLabel="Kembali"
         >
-          <Ionicons name="arrow-back" size={22} color={colors.card} />
+          <Ionicons name="arrow-back" size={headerControl.iconSize} color={colors.card} />
         </Pressable>
-        <Text style={styles.title}>Detail Pelanggan</Text>
+        <Text style={styles.title} numberOfLines={1}>
+          Detail Pelanggan
+        </Text>
         {customer ? (
           <View style={styles.headerActions}>
             <Pressable
@@ -212,23 +215,33 @@ export default function CustomerDetailScreen(): React.JSX.Element {
                 setEditPhoneError(null);
                 setEditModalOpen(true);
               }}
+              hitSlop={6}
               style={({ pressed }) => [styles.headerActionPill, pressed && styles.pressed]}
               accessibilityRole="button"
               accessibilityLabel="Ubah pelanggan"
             >
-              <Ionicons name="create-outline" size={20} color={colors.card} />
+              <Ionicons
+                name="create-outline"
+                size={headerControl.iconSize}
+                color={colors.card}
+              />
             </Pressable>
             <Pressable
               onPress={handleDelete}
+              hitSlop={6}
               style={({ pressed }) => [styles.headerActionPill, pressed && styles.pressed]}
               accessibilityRole="button"
               accessibilityLabel="Hapus pelanggan"
             >
-              <Ionicons name="trash-outline" size={20} color={colors.dangerLight} />
+              <Ionicons
+                name="trash-outline"
+                size={headerControl.iconSize}
+                color={colors.dangerLight}
+              />
             </Pressable>
           </View>
         ) : (
-          <View style={styles.iconBtn} />
+          <View style={styles.headerSpacer} />
         )}
       </View>
 
@@ -410,21 +423,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
     backgroundColor: colors.primary,
+    gap: spacing.sm,
   },
-  iconBtn: {
-    minWidth: touchTarget.minWidth,
-    minHeight: touchTarget.minHeight,
-    alignItems: 'center',
-    justifyContent: 'center',
+  headerSpacer: {
+    width: headerControl.minWidth,
+    height: headerControl.height,
   },
   headerActionPill: {
-    minWidth: touchTarget.minWidth,
-    minHeight: touchTarget.minHeight,
-    borderRadius: radius.md,
+    width: headerControl.minWidth,
+    height: headerControl.height,
+    borderRadius: headerControl.borderRadius,
     backgroundColor: colors.primaryDark,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -432,12 +446,11 @@ const styles = StyleSheet.create({
     ...typography.h2,
     color: colors.card,
     flex: 1,
-    marginLeft: spacing.xs,
   },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xs,
+    gap: spacing.sm,
   },
   centerBox: {
     flex: 1,

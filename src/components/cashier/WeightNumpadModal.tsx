@@ -16,6 +16,7 @@ import {
   touchTarget,
   typography,
 } from '../../constants/theme';
+import { getUnitDefinition } from '../../constants/units';
 import type { Product } from '../../types/models';
 import { calculateItemSubtotal, formatRupiah } from '../../utils/currency';
 
@@ -28,7 +29,6 @@ interface WeightNumpadModalProps {
   onClose: () => void;
 }
 
-const QUICK_CHIPS = ['0.25', '0.5', '1', '2'] as const;
 const NUMPAD_KEYS = [
   '1', '2', '3',
   '4', '5', '6',
@@ -60,6 +60,10 @@ export const WeightNumpadModal: React.FC<WeightNumpadModalProps> = ({
 
   if (!product) return null;
 
+  const unitDef = getUnitDefinition(product.unit_type);
+  const unitShort = unitDef.shortLabel;
+  const quickChips = unitDef.quickAmounts.map((amt) => String(amt));
+
   const isTracked = trackStockEnabled && product.track_stock === 1;
   const remainingStock = Math.max(0, Math.round((product.stock_qty - existingCartQty) * 1000) / 1000);
   const totalWithCart = Math.round((existingCartQty + parsedQty) * 1000) / 1000;
@@ -81,7 +85,7 @@ export const WeightNumpadModal: React.FC<WeightNumpadModalProps> = ({
     }
     setInputStr((prev) => {
       if (prev === '0') return key;
-      if (prev.length >= 7) return prev;
+      if (prev.length >= 8) return prev;
       return `${prev}${key}`;
     });
   };
@@ -108,8 +112,8 @@ export const WeightNumpadModal: React.FC<WeightNumpadModalProps> = ({
                   {product.name}
                 </Text>
                 <Text style={[styles.subtitle, tabularNumsStyle]}>
-                  {formatRupiah(product.sell_price)} / {product.unit_type}
-                  {isTracked ? `  |  Stok: ${product.stock_qty} ${product.unit_type}` : ''}
+                  {formatRupiah(product.sell_price)} / {unitShort}
+                  {isTracked ? `  |  Stok: ${product.stock_qty} ${unitShort}` : ''}
                 </Text>
               </View>
               <Pressable
@@ -125,12 +129,12 @@ export const WeightNumpadModal: React.FC<WeightNumpadModalProps> = ({
             <View style={styles.columns}>
               <View style={styles.leftCol}>
                 <View style={styles.displayBox}>
-                  <Text style={styles.displayLabel}>Jumlah ({product.unit_type})</Text>
+                  <Text style={styles.displayLabel}>Jumlah ({unitDef.label})</Text>
                   <View style={styles.displayValueRow}>
                     <Text style={[styles.displayValue, tabularNumsStyle]}>
                       {inputStr || '0'}
                     </Text>
-                    <Text style={styles.displayUnit}>{product.unit_type}</Text>
+                    <Text style={styles.displayUnit}>{unitShort}</Text>
                   </View>
                   <Text style={[styles.subtotalPreview, tabularNumsStyle]}>
                     Subtotal: {formatRupiah(subtotal)}
@@ -138,15 +142,15 @@ export const WeightNumpadModal: React.FC<WeightNumpadModalProps> = ({
                   {exceedsStock ? (
                     <Text style={[styles.errorText, tabularNumsStyle]}>
                       {existingCartQty > 0
-                        ? `Melebihi stok tersedia (di keranjang: ${existingCartQty}, sisa: ${remainingStock} ${product.unit_type})`
-                        : `Melebihi stok tersedia (${product.stock_qty} ${product.unit_type})`}
+                        ? `Melebihi stok tersedia (di keranjang: ${existingCartQty}, sisa: ${remainingStock} ${unitShort})`
+                        : `Melebihi stok tersedia (${product.stock_qty} ${unitShort})`}
                     </Text>
                   ) : null}
                 </View>
 
                 <Text style={styles.quickLabel}>Pilihan Cepat</Text>
                 <View style={styles.quickRow}>
-                  {QUICK_CHIPS.map((chip) => {
+                  {quickChips.map((chip) => {
                     const isActive = inputStr === chip;
                     return (
                       <Pressable
@@ -167,7 +171,7 @@ export const WeightNumpadModal: React.FC<WeightNumpadModalProps> = ({
                             isActive && styles.quickChipTextActive,
                           ]}
                         >
-                          {chip} {product.unit_type}
+                          {chip} {unitShort}
                         </Text>
                       </Pressable>
                     );

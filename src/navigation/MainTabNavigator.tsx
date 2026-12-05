@@ -1,6 +1,9 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import {
+  createBottomTabNavigator,
+  type BottomTabBarButtonProps,
+} from '@react-navigation/bottom-tabs';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
@@ -25,6 +28,33 @@ function KasirPlaceholder() {
   return null;
 }
 
+function CleanTabButton(props: BottomTabBarButtonProps) {
+  const {
+    children,
+    style,
+    onPress,
+    onLongPress,
+    accessibilityLabel,
+    accessibilityState,
+    testID,
+  } = props;
+
+  return (
+    <Pressable
+      onPress={onPress}
+      onLongPress={onLongPress ?? undefined}
+      accessibilityRole="tab"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={accessibilityState}
+      testID={testID}
+      android_ripple={undefined}
+      style={[styles.cleanTabButton, style]}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
 function KasirTabButton() {
   const rootNavigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
@@ -34,16 +64,13 @@ function KasirTabButton() {
       accessibilityRole="button"
       accessibilityLabel="Buka Kasir"
       testID="tab-kasir-btn"
+      android_ripple={undefined}
       style={({ pressed }) => [
         styles.kasirWrapper,
         pressed && styles.kasirWrapperPressed,
       ]}
     >
-      <View
-        style={[
-          styles.kasirCircle,
-        ]}
-      >
+      <View style={styles.kasirCircle}>
         <Ionicons name="cart" size={26} color={colors.textPrimary} />
       </View>
       <Text style={styles.kasirLabel} numberOfLines={1}>
@@ -65,6 +92,7 @@ export function MainTabNavigator() {
         tabBarInactiveTintColor: colors.textSecondary,
         tabBarLabelStyle: styles.tabLabel,
         tabBarItemStyle: styles.tabItem,
+        tabBarButton: (props) => <CleanTabButton {...props} />,
         tabBarStyle: [
           styles.tabBar,
           {
@@ -154,6 +182,13 @@ const styles = StyleSheet.create({
     borderTopColor: colors.border,
     paddingTop: spacing.xs,
     elevation: 0,
+    shadowOpacity: 0,
+  },
+  cleanTabButton: {
+    flex: 1,
+    backgroundColor: 'transparent',
+    elevation: 0,
+    shadowOpacity: 0,
   },
   tabItem: {
     minHeight: touchTarget.minHeight,
@@ -168,20 +203,23 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     minHeight: touchTarget.minHeight,
     paddingBottom: 2,
+    backgroundColor: 'transparent',
   },
   kasirWrapperPressed: {
     opacity: 0.85,
   },
   kasirCircle: {
-    width: 56,
-    height: 56,
+    width: 54,
+    height: 54,
     borderRadius: radius.pill,
     backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: -22,
+    marginTop: -20,
     borderWidth: 3,
     borderColor: colors.card,
+    elevation: 0,
+    shadowOpacity: 0,
   },
   kasirLabel: {
     ...typography.caption,

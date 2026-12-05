@@ -18,7 +18,7 @@ import {
   EmptyState,
   HorizontalChipScroll,
 } from '../../components/common';
-import { colors, radius, spacing, typography } from '../../constants/theme';
+import { colors, headerControl, radius, spacing, typography } from '../../constants/theme';
 import { getTransactions } from '../../db/repositories/transactionRepo';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import type { Transaction, TransactionStatus } from '../../types/models';
@@ -114,14 +114,17 @@ export default function TransactionHistoryScreen(): React.JSX.Element {
       <View style={styles.header} testID="screen-header">
         <Pressable
           onPress={() => navigation.goBack()}
-          style={styles.backBtn}
+          hitSlop={6}
+          style={({ pressed }) => [styles.backBtn, pressed && styles.backBtnPressed]}
           accessibilityRole="button"
           accessibilityLabel="Kembali"
         >
-          <Ionicons name="arrow-back" size={22} color={colors.card} />
+          <Ionicons name="arrow-back" size={headerControl.iconSize + 2} color={colors.card} />
         </Pressable>
-        <Text style={styles.title}>Riwayat Nota</Text>
-        <View style={styles.backBtn} />
+        <Text style={styles.title} numberOfLines={1}>
+          Riwayat Nota
+        </Text>
+        <View style={styles.headerSpacer} />
       </View>
 
       <View style={styles.body}>
@@ -272,19 +275,33 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
     backgroundColor: colors.primary,
   },
   backBtn: {
-    minWidth: 48,
-    minHeight: 48,
+    width: headerControl.minWidth,
+    height: headerControl.height,
+    borderRadius: headerControl.borderRadius,
+    backgroundColor: colors.primaryDark,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  backBtnPressed: {
+    opacity: 0.85,
+  },
+  headerSpacer: {
+    width: headerControl.minWidth,
+    height: headerControl.height,
   },
   title: {
     ...typography.h2,
     color: colors.card,
+    flex: 1,
+    textAlign: 'center',
   },
   searchWrap: {
     flexDirection: 'row',

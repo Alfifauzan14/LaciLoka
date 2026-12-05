@@ -1,4 +1,5 @@
 import { Linking, Platform } from 'react-native';
+import { formatUnitShort } from '../constants/units';
 import type { PaymentMethod, StoreSettings, TransactionDetail } from '../types/models';
 import { formatRupiah } from '../utils/currency';
 import { formatReceiptDateTime } from '../utils/date';
@@ -50,15 +51,12 @@ export function formatReceiptText(tx: TransactionDetail, settings: StoreSettings
       : item.product_name;
     lines.push(title);
     lines.push(
-      `  ${item.qty} ${item.unit_type} x ${formatRupiah(item.unit_price)} = ${formatRupiah(item.subtotal)}`
+      `  ${item.qty} ${formatUnitShort(item.unit_type)} x ${formatRupiah(item.unit_price)} = ${formatRupiah(item.subtotal)}`
     );
   }
 
   lines.push('------------------------');
   lines.push(`Subtotal : ${formatRupiah(tx.subtotal)}`);
-  if (tx.discount_amount > 0) {
-    lines.push(`Diskon   : -${formatRupiah(tx.discount_amount)}`);
-  }
   if (tx.tax_amount > 0) {
     lines.push(`PPN (${tx.tax_rate}%): ${formatRupiah(tx.tax_amount)}`);
   }

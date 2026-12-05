@@ -5,6 +5,36 @@ export function sanitizeIntegerInput(value: string, maxLength = 12): string {
   return maxLength > 0 ? normalized.slice(0, maxLength) : normalized;
 }
 
+/**
+ * Formats an integer numeric string with Indonesian thousand-separator dots (e.g. "15000" -> "15.000").
+ */
+export function formatIntegerWithDots(value: string | number): string {
+  const raw = typeof value === 'number'
+    ? (Number.isFinite(value) ? String(Math.max(0, Math.round(value))) : '')
+    : sanitizeIntegerInput(value, 15);
+  if (!raw) return '';
+  return raw.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+/**
+ * Sanitizes live currency/number text input and returns it formatted with thousand-separator dots.
+ */
+export function sanitizeFormattedIntegerInput(value: string, maxDigits = 12): string {
+  const digits = sanitizeIntegerInput(value, maxDigits);
+  if (!digits) return '';
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}
+
+/**
+ * Parses a dot-formatted or plain integer string into a safe non-negative integer.
+ */
+export function parseFormattedInteger(value: string): number {
+  const digits = sanitizeIntegerInput(value, 15);
+  if (!digits) return 0;
+  const parsed = Number(digits);
+  return Number.isFinite(parsed) ? Math.max(0, Math.round(parsed)) : 0;
+}
+
 export function sanitizeDecimalInput(
   value: string,
   maxDecimals = 3,
@@ -42,6 +72,12 @@ export function sanitizePhoneInput(value: string, maxLength = 16): string {
 export function sanitizePinInput(value: string, maxLength = 6): string {
   const digits = value.replace(/[^0-9]/g, '');
   return maxLength > 0 ? digits.slice(0, maxLength) : digits;
+}
+
+export function sanitizeRecoveryCodeInput(value: string): string {
+  const alnum = value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+  if (alnum.length <= 4) return alnum;
+  return `${alnum.slice(0, 4)}-${alnum.slice(4)}`;
 }
 
 export function sanitizeDateInput(value: string): string {

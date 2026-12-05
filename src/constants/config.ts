@@ -4,7 +4,11 @@ export const ANDROID_PACKAGE = 'com.laciloka.pos';
 
 export const TRIAL_TX_LIMIT = 10;
 export const DB_NAME = 'laciloka.db';
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
+
+export const PIN_LENGTH = 6;
+export const PIN_MAX_FAILED_ATTEMPTS = 5;
+export const PIN_LOCKOUT_MS = 30_000;
 
 // Receipt number format: LL-YYYYMMDD-XXX
 export const RECEIPT_PREFIX = 'LL';
