@@ -524,11 +524,25 @@ export function formatUnitShort(unitType: string | null | undefined): string {
   return getUnitDefinition(unitType).shortLabel;
 }
 
-export function getAvailableUnits(enableWeightUnits: boolean): UnitDefinition[] {
-  if (enableWeightUnits) {
+/**
+ * Satuan inti yang selalu tampil, bahkan saat mode satuan lengkap dimatikan.
+ * Dipilih dari satuan yang paling sering dipakai warung, kedai, dan toko kelontong
+ * supaya form produk tetap ringkas untuk pengguna yang tidak butuh grosir/apotek/timbang.
+ */
+const CORE_UNIT_VALUES: ReadonlySet<UnitType> = new Set<UnitType>([
+  'pcs',
+  'porsi',
+  'bungkus',
+  'sachet',
+  'botol',
+  'dus',
+]);
+
+export function getAvailableUnits(enableAllUnits: boolean): UnitDefinition[] {
+  if (enableAllUnits) {
     return UNIT_DEFINITIONS;
   }
-  return UNIT_DEFINITIONS.filter((u) => !u.isDecimal);
+  return UNIT_DEFINITIONS.filter((u) => CORE_UNIT_VALUES.has(u.value));
 }
 
 export function calculatePackBreakdown(

@@ -16,7 +16,8 @@ import {
   Card,
   CurrencyText,
   EmptyState,
-  HorizontalChipScroll,
+  FilterDropdown,
+  type FilterDropdownOption,
 } from '../../components/common';
 import { colors, headerControl, radius, spacing, typography } from '../../constants/theme';
 import { getTransactions } from '../../db/repositories/transactionRepo';
@@ -102,12 +103,24 @@ export default function TransactionHistoryScreen(): React.JSX.Element {
   );
 
   const showOpenFilter = enableRestoMode || hasOpenBills || statusFilter === 'OPEN';
-  const filterOptions: Array<{ key: TransactionStatus | 'ALL'; label: string }> = [
-    { key: 'ALL', label: 'Semua' },
-    { key: 'PAID', label: 'Lunas' },
-    ...(showOpenFilter ? [{ key: 'OPEN' as const, label: 'Belum Lunas' }] : []),
-    { key: 'VOID', label: 'Void / Batal' },
+  const filterOptions: FilterDropdownOption[] = [
+    { key: 'ALL', label: 'Semua Status', icon: 'apps-outline' },
+    { key: 'PAID', label: 'Lunas', icon: 'checkmark-circle-outline' },
+    ...(showOpenFilter
+      ? [
+          {
+            key: 'OPEN',
+            label: 'Belum Lunas',
+            icon: 'time-outline' as const,
+            tone: 'warning' as const,
+          },
+        ]
+      : []),
+    { key: 'VOID', label: 'Void / Batal', icon: 'close-circle-outline' },
   ];
+
+  const activeFilterLabel =
+    filterOptions.find((option) => option.key === statusFilter)?.label ?? 'Semua Status';
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -128,47 +141,43 @@ export default function TransactionHistoryScreen(): React.JSX.Element {
       </View>
 
       <View style={styles.body}>
-        <View style={styles.searchWrap}>
-        <Ionicons name="search-outline" size={20} color={colors.textSecondary} />
-        <TextInput
-          value={search}
-          onChangeText={setSearch}
-          placeholder="Cari nomor struk atau nama pelanggan..."
-          placeholderTextColor={colors.textSecondary}
-          style={styles.searchInput}
-        />
-        {search.length > 0 && (
-          <Pressable
-            onPress={() => setSearch('')}
-            style={styles.clearBtn}
-            accessibilityRole="button"
-            accessibilityLabel="Hapus pencarian"
-          >
-            <Ionicons name="close-circle" size={20} color={colors.textSecondary} />
-          </Pressable>
-        )}
-      </View>
-
-      <View style={styles.filterWrap}>
-        <HorizontalChipScroll contentContainerStyle={styles.filterRow}>
-          {filterOptions.map((item) => {
-            const active = statusFilter === item.key;
-            return (
+        <View style={styles.searchRow}>
+          <View style={styles.searchWrap}>
+            <Ionicons name="search-outline" size={20} color={colors.textSecondary} />
+            <TextInput
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Cari nomor struk atau nama pelanggan..."
+              placeholderTextColor={colors.textSecondary}
+              style={styles.searchInput}
+            />
+            {search.length > 0 && (
               <Pressable
-                key={item.key}
-                onPress={() => setStatusFilter(item.key)}
+                onPress={() => setSearch('')}
+                style={styles.clearBtn}
                 accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                style={[styles.filterChip, active && styles.filterChipActive]}
+                accessibilityLabel="Hapus pencarian"
               >
-                <Text style={[styles.filterText, active && styles.filterTextActive]}>
-                  {item.label}
-                </Text>
+                <Ionicons name="close-circle" size={20} color={colors.textSecondary} />
               </Pressable>
-            );
-          })}
-        </HorizontalChipScroll>
-      </View>
+            )}
+          </View>
+
+          <FilterDropdown
+            label={activeFilterLabel}
+            icon="funnel-outline"
+            active={statusFilter !== 'ALL'}
+            options={filterOptions}
+            selectedKey={statusFilter}
+            onSelect={(key) => setStatusFilter(key as TransactionStatus | 'ALL')}
+            modalTitle="Filter Status Nota"
+            modalSubtitle="Tampilkan nota lunas, belum lunas, atau yang sudah dibatalkan."
+            accessibilityLabel={`Filter status nota, saat ini ${activeFilterLabel}`}
+            testID="history-filter-dropdown"
+            optionTestIDPrefix="history-filter-option"
+            style={styles.filterDropdown}
+          />
+        </View>
 
       {errorMessage ? (
         <View style={styles.errorWrap}>
@@ -303,11 +312,19 @@ const styles = StyleSheet.create({
     flex: 1,
     textAlign: 'center',
   },
-  searchWrap: {
+  searchRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: spacing.sm,
     marginHorizontal: spacing.lg,
     marginTop: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  searchWrap: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
     paddingHorizontal: spacing.md,
     minHeight: 48,
     backgroundColor: colors.card,
@@ -329,32 +346,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginRight: -spacing.md,
   },
-  filterWrap: {
-    paddingVertical: spacing.sm,
-  },
-  filterRow: {
-    paddingHorizontal: spacing.lg,
-    gap: spacing.sm,
-  },
-  filterChip: {
-    minHeight: 48,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.pill,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    justifyContent: 'center',
-  },
-  filterChipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  filterText: {
-    ...typography.bodyBold,
-    color: colors.textPrimary,
-  },
-  filterTextActive: {
-    color: colors.card,
+  filterDropdown: {
+    maxWidth: 150,
   },
   errorWrap: {
     paddingHorizontal: spacing.lg,

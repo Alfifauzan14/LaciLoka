@@ -1,4 +1,3 @@
-import { TRIAL_TX_LIMIT } from '../constants/config';
 import { getSettings, updateSettings } from '../db/repositories/settingsRepo';
 import type { StoreSettings } from '../types/models';
 

@@ -19,7 +19,8 @@ import {
   Card,
   CurrencyText,
   EmptyState,
-  HorizontalChipScroll,
+  FilterDropdown,
+  type FilterDropdownOption,
 } from '../../components/common';
 import {
   colors,
@@ -53,6 +54,40 @@ import { formatDateId, getSqliteLocalTimestamp } from '../../utils/date';
 type NavParams = Record<string, object | undefined>;
 type PeriodKey = 'today' | '7days' | 'month' | 'custom';
 type AnalyticsTab = 'products' | 'hours' | 'customers';
+
+const PERIOD_LABELS: Record<PeriodKey, string> = {
+  today: 'Hari Ini',
+  '7days': '7 Hari',
+  month: 'Bulan Ini',
+  custom: 'Custom',
+};
+
+const PERIOD_OPTIONS: FilterDropdownOption[] = [
+  {
+    key: 'today',
+    label: 'Hari Ini',
+    icon: 'today-outline',
+    hint: 'Penjualan sejak 00:00 hari ini.',
+  },
+  {
+    key: '7days',
+    label: '7 Hari',
+    icon: 'calendar-outline',
+    hint: 'Tujuh hari terakhir termasuk hari ini.',
+  },
+  {
+    key: 'month',
+    label: 'Bulan Ini',
+    icon: 'calendar-number-outline',
+    hint: 'Sejak tanggal 1 bulan berjalan sampai hari ini.',
+  },
+  {
+    key: 'custom',
+    label: 'Custom',
+    icon: 'options-outline',
+    hint: 'Pilih rentang tanggal sendiri lewat kalender.',
+  },
+];
 
 const EMPTY_SUMMARY: ReportSummary = {
   revenue: 0,
@@ -283,58 +318,49 @@ export default function ReportScreen(): React.JSX.Element {
       </View>
 
       <ScrollView style={styles.body} contentContainerStyle={styles.content}>
-        <HorizontalChipScroll contentContainerStyle={styles.periodRow}>
-          {(
-            [
-              { key: 'today', label: 'Hari Ini' },
-              { key: '7days', label: '7 Hari' },
-              { key: 'month', label: 'Bulan Ini' },
-              { key: 'custom', label: 'Custom' },
-            ] as const
-          ).map((item) => {
-            const active = period === item.key;
-            return (
-              <Pressable
-                key={item.key}
-                onPress={() => {
-                  if (item.key === 'custom') {
-                    setCalendarOpen(true);
-                  } else {
-                    setPeriod(item.key);
-                  }
-                }}
-                testID={`report-period-${item.key}`}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                style={[styles.periodChip, active && styles.periodChipActive]}
-              >
-                <Text style={[styles.periodText, active && styles.periodTextActive]}>
-                  {item.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </HorizontalChipScroll>
+        <View style={styles.periodRow}>
+          <FilterDropdown
+            label={PERIOD_LABELS[period]}
+            icon="calendar-outline"
+            active={period !== 'today'}
+            options={PERIOD_OPTIONS}
+            selectedKey={period}
+            onSelect={(key) => {
+              const next = key as PeriodKey;
+              if (next === 'custom') {
+                setCalendarOpen(true);
+                return;
+              }
+              setPeriod(next);
+            }}
+            modalTitle="Pilih Periode Laporan"
+            modalSubtitle="Rentang tanggal laporan omzet, laba, dan analitik."
+            accessibilityLabel={`Periode laporan, saat ini ${PERIOD_LABELS[period]}`}
+            testID="report-period-dropdown"
+            optionTestIDPrefix="report-period"
+            style={styles.periodDropdown}
+          />
 
-        <Pressable
-          onPress={() => setCalendarOpen(true)}
-          testID="report-date-range-pill"
-          accessibilityRole="button"
-          accessibilityLabel={`Ubah rentang tanggal, saat ini ${formattedRangeLabel}`}
-          style={({ pressed }) => [
-            styles.dateRangePill,
-            period === 'custom' && styles.dateRangePillActive,
-            pressed && styles.dateRangePillPressed,
-          ]}
-        >
-          <View style={styles.dateRangeLeft}>
-            <Ionicons name="calendar-outline" size={16} color={colors.primary} />
-            <Text style={[styles.dateRangeText, tabularNumsStyle]} numberOfLines={1}>
-              {formattedRangeLabel}
-            </Text>
-          </View>
-          <Text style={styles.dateRangeAction}>Ubah</Text>
-        </Pressable>
+          <Pressable
+            onPress={() => setCalendarOpen(true)}
+            testID="report-date-range-pill"
+            accessibilityRole="button"
+            accessibilityLabel={`Ubah rentang tanggal, saat ini ${formattedRangeLabel}`}
+            style={({ pressed }) => [
+              styles.dateRangePill,
+              period === 'custom' && styles.dateRangePillActive,
+              pressed && styles.dateRangePillPressed,
+            ]}
+          >
+            <View style={styles.dateRangeLeft}>
+              <Ionicons name="calendar-outline" size={16} color={colors.primary} />
+              <Text style={[styles.dateRangeText, tabularNumsStyle]} numberOfLines={1}>
+                {formattedRangeLabel}
+              </Text>
+            </View>
+            <Text style={styles.dateRangeAction}>Ubah</Text>
+          </Pressable>
+        </View>
 
         {errorMessage ? (
           <Card style={styles.errorBanner}>
@@ -808,35 +834,22 @@ const styles = StyleSheet.create({
     opacity: 0.85,
   },
   periodRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: spacing.sm,
   },
-  periodChip: {
-    minHeight: 44,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.pill,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    justifyContent: 'center',
-  },
-  periodChipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  periodText: {
-    ...typography.bodyBold,
-    fontSize: 13,
-    color: colors.textPrimary,
-  },
-  periodTextActive: {
-    color: colors.card,
+  periodDropdown: {
+    flexShrink: 0,
+    maxWidth: 132,
   },
   dateRangePill: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
-    minHeight: 44,
+    minHeight: 48,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
     borderRadius: radius.md,

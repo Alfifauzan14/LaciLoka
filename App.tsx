@@ -31,8 +31,8 @@ export default function App() {
   if (!fontsLoaded) {
     return (
       <View style={styles.loadingContainer} testID="app-loading">
-        <StatusBar style="light" />
-        <ActivityIndicator size="large" color={colors.accent} />
+        <StatusBar style="dark" />
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
@@ -49,7 +49,7 @@ export default function App() {
 const styles = StyleSheet.create({
   loadingContainer: {
     flex: 1,
-    backgroundColor: colors.obsidian,
+    backgroundColor: colors.canvas,
     alignItems: 'center',
     justifyContent: 'center',
   },

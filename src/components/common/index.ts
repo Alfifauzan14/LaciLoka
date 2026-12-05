@@ -8,8 +8,10 @@ export { CurrencyText, type CurrencyTextProps } from './CurrencyText';
 export { EmptyState, type EmptyStateProps } from './EmptyState';
 export { FeedbackHost } from './FeedbackHost';
 export {
-  HorizontalChipScroll,
-  type HorizontalChipScrollProps,
-} from './HorizontalChipScroll';
+  FilterDropdown,
+  type FilterDropdownIcon,
+  type FilterDropdownOption,
+  type FilterDropdownProps,
+} from './FilterDropdown';
 export { Input, type InputProps } from './Input';
 export { Modal, type ModalProps } from './Modal';

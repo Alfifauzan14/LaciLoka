@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -25,7 +25,8 @@ import {
   Card,
   CurrencyText,
   EmptyState,
-  HorizontalChipScroll,
+  FilterDropdown,
+  type FilterDropdownOption,
 } from '../../components/common';
 import {
   colors,
@@ -189,7 +190,51 @@ export default function ProductListScreen(): React.JSX.Element {
     );
   };
 
-  const allSelected = selectedCategoryId === null && !lowStockOnly;
+  const activeCategoryName = useMemo(() => {
+    if (lowStockOnly) return 'Stok Menipis';
+    if (selectedCategoryId === null) return 'Semua Kategori';
+    return categories.find((c) => c.id === selectedCategoryId)?.name ?? 'Semua Kategori';
+  }, [categories, lowStockOnly, selectedCategoryId]);
+
+  const filterKey = lowStockOnly
+    ? 'low-stock'
+    : selectedCategoryId === null
+      ? 'all'
+      : `category-${selectedCategoryId}`;
+
+  const filterOptions = useMemo<FilterDropdownOption[]>(
+    () => [
+      { key: 'all', label: 'Semua Kategori', icon: 'apps-outline' },
+      {
+        key: 'low-stock',
+        label: 'Stok Menipis',
+        icon: 'alert-circle-outline',
+        tone: 'warning',
+        hint: 'Hanya produk yang stoknya sudah di bawah batas minimum.',
+      },
+      ...categories.map((cat) => ({
+        key: `category-${cat.id}`,
+        label: cat.name,
+        icon: 'pricetag-outline' as const,
+      })),
+    ],
+    [categories]
+  );
+
+  const handleSelectFilter = (key: string) => {
+    if (key === 'all') {
+      setSelectedCategoryId(null);
+      setLowStockOnly(false);
+      return;
+    }
+    if (key === 'low-stock') {
+      setSelectedCategoryId(null);
+      setLowStockOnly(true);
+      return;
+    }
+    setLowStockOnly(false);
+    setSelectedCategoryId(Number(key.replace('category-', '')));
+  };
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -232,85 +277,44 @@ export default function ProductListScreen(): React.JSX.Element {
       </View>
 
       <View style={styles.container}>
-        <View style={styles.searchWrap}>
-          <Ionicons name="search-outline" size={20} color={colors.textSecondary} />
-          <TextInput
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Cari nama produk atau barcode..."
-            placeholderTextColor={colors.textSecondary}
-            accessibilityLabel="Cari produk"
-            style={styles.searchInput}
-            returnKeyType="search"
-          />
-          {search.length > 0 && (
-            <Pressable
-              onPress={() => setSearch('')}
-              style={styles.clearSearchBtn}
-              accessibilityRole="button"
-              accessibilityLabel="Hapus pencarian"
-            >
-              <Ionicons name="close-circle" size={20} color={colors.textSecondary} />
-            </Pressable>
-          )}
-        </View>
-
-        <View style={styles.filterBarWrap}>
-          <HorizontalChipScroll contentContainerStyle={styles.filterScroll}>
-            <Pressable
-              onPress={() => {
-                setSelectedCategoryId(null);
-                setLowStockOnly(false);
-              }}
-              accessibilityRole="button"
-              accessibilityState={{ selected: allSelected }}
-              style={[styles.chip, allSelected && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, allSelected && styles.chipTextActive]}>
-                Semua
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => setLowStockOnly((prev) => !prev)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: lowStockOnly }}
-              style={[styles.chip, lowStockOnly && styles.chipWarningActive]}
-            >
-              <Ionicons
-                name="alert-circle-outline"
-                size={16}
-                color={lowStockOnly ? colors.card : colors.warningText}
-              />
-              <Text
-                style={[
-                  styles.chipText,
-                  lowStockOnly ? styles.chipTextActive : styles.chipWarningText,
-                ]}
+        <View style={styles.searchRow}>
+          <View style={styles.searchWrap}>
+            <Ionicons name="search-outline" size={20} color={colors.textSecondary} />
+            <TextInput
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Cari nama produk atau barcode..."
+              placeholderTextColor={colors.textSecondary}
+              accessibilityLabel="Cari produk"
+              style={styles.searchInput}
+              returnKeyType="search"
+            />
+            {search.length > 0 && (
+              <Pressable
+                onPress={() => setSearch('')}
+                style={styles.clearSearchBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Hapus pencarian"
               >
-                Stok Menipis
-              </Text>
-            </Pressable>
+                <Ionicons name="close-circle" size={20} color={colors.textSecondary} />
+              </Pressable>
+            )}
+          </View>
 
-            {categories.map((cat) => {
-              const active = selectedCategoryId === cat.id;
-              return (
-                <Pressable
-                  key={cat.id}
-                  onPress={() =>
-                    setSelectedCategoryId((prev) => (prev === cat.id ? null : cat.id))
-                  }
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active }}
-                  style={[styles.chip, active && styles.chipActive]}
-                >
-                  <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                    {cat.name}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </HorizontalChipScroll>
+          <FilterDropdown
+            label={activeCategoryName}
+            icon={lowStockOnly ? 'alert-circle-outline' : 'funnel-outline'}
+            active={filterKey !== 'all'}
+            options={filterOptions}
+            selectedKey={filterKey}
+            onSelect={handleSelectFilter}
+            modalTitle="Filter Kategori"
+            modalSubtitle="Pilih kategori atau tampilkan hanya produk stok menipis."
+            accessibilityLabel={`Filter kategori, saat ini ${activeCategoryName}`}
+            testID="product-filter-dropdown"
+            optionTestIDPrefix="product-filter-option"
+            style={styles.filterDropdown}
+          />
         </View>
 
         {errorMsg ? (
@@ -490,11 +494,19 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.card,
   },
-  searchWrap: {
+  searchRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: spacing.sm,
     marginHorizontal: spacing.lg,
     marginTop: spacing.md,
+    marginBottom: spacing.sm,
+  },
+  searchWrap: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
     paddingHorizontal: spacing.md,
     minHeight: touchTarget.minHeight,
     backgroundColor: colors.card,
@@ -516,41 +528,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginRight: -spacing.md,
   },
-  filterBarWrap: {
-    paddingVertical: spacing.sm,
-  },
-  filterScroll: {
-    paddingHorizontal: spacing.lg,
-    gap: spacing.sm,
-  },
-  chip: {
-    minHeight: touchTarget.minHeight,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.pill,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
-  chipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  chipWarningActive: {
-    backgroundColor: colors.warningText,
-    borderColor: colors.warningText,
-  },
-  chipText: {
-    ...typography.caption,
-    color: colors.textPrimary,
-  },
-  chipWarningText: {
-    color: colors.warningText,
-  },
-  chipTextActive: {
-    color: colors.card,
+  filterDropdown: {
+    maxWidth: 168,
   },
   errorBanner: {
     marginHorizontal: spacing.lg,
@@ -625,12 +604,6 @@ const styles = StyleSheet.create({
     ...typography.bodyBold,
     color: colors.textPrimary,
   },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: spacing.xs,
-  },
   metaText: {
     ...typography.caption,
     color: colors.textSecondary,
@@ -644,13 +617,6 @@ const styles = StyleSheet.create({
   variantPillText: {
     ...typography.caption,
     color: colors.primary,
-  },
-  priceStockRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: spacing.xs,
   },
   badgeRow: {
     flexDirection: 'row',

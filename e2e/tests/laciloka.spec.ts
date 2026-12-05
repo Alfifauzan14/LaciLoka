@@ -102,6 +102,20 @@ test.describe('LaciLoka POS Offline - Full E2E Suite (v1.2)', () => {
     await expect(page.getByTestId('header-add-product-btn')).toBeVisible({ timeout: 10_000 });
     await checkNoHorizontalOverflow(page);
 
+    // (b2) Filter kategori kini dropdown menempel di ujung kotak pencarian
+    await expect(page.getByTestId('product-filter-dropdown')).toBeVisible();
+    await expect(page.getByTestId('product-filter-dropdown')).toContainText('Semua Kategori');
+    await page.getByTestId('product-filter-dropdown').click();
+    await expect(page.getByTestId('product-filter-dropdown-menu')).toBeVisible({ timeout: 5_000 });
+    await page.getByTestId('product-filter-option-low-stock').click();
+    await expect(page.getByTestId('product-filter-dropdown')).toContainText('Stok Menipis');
+    await expect(page.getByTestId('product-filter-dropdown-menu')).toHaveCount(0);
+    await checkNoHorizontalOverflow(page);
+    // Kembali ke semua kategori lewat dropdown yang sama
+    await page.getByTestId('product-filter-dropdown').click();
+    await page.getByTestId('product-filter-option-all').click();
+    await expect(page.getByTestId('product-filter-dropdown')).toContainText('Semua Kategori');
+
     // 1. Standard product (pcs) + Category Dropdown (#4) + Thousand-Separator Dots (#6)
     await page.getByTestId('header-add-product-btn').click();
     await page.getByLabel('Nama Produk *').fill('Kopi Susu');
@@ -236,6 +250,24 @@ test.describe('LaciLoka POS Offline - Full E2E Suite (v1.2)', () => {
     await page.getByRole('button', { name: 'Tutup pemindai barcode' }).click();
     await expect(page.getByText('Scan Barcode Produk')).toHaveCount(0);
 
+    // Filter kategori kasir menempel di ujung kotak pencarian (ikon ringkas)
+    const cashierFilter = page.getByTestId('cashier-filter-dropdown');
+    await expect(cashierFilter).toBeVisible();
+    await expect(cashierFilter).toHaveAttribute('aria-label', /Filter kategori kasir/);
+    await cashierFilter.click();
+    await expect(page.getByTestId('cashier-filter-dropdown-menu')).toBeVisible({ timeout: 5_000 });
+    await page.getByTestId('cashier-filter-dropdown-menu').getByText('Kopi & Teh', { exact: true }).click();
+    await expect(page.getByTestId('cashier-filter-dropdown-menu')).toHaveCount(0, { timeout: 5_000 });
+    await expect(cashierFilter).toHaveAttribute('aria-label', /Kopi & Teh/);
+    await expect(page.getByRole('button', { name: 'Tambah Kopi Susu' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Tambah Bakso' })).toHaveCount(0);
+    await checkNoHorizontalOverflow(page);
+    // Kembalikan ke semua kategori agar alur transaksi di bawah tetap lengkap
+    await cashierFilter.click();
+    await page.getByTestId('cashier-filter-dropdown-menu').getByText('Semua Kategori', { exact: true }).click();
+    await expect(cashierFilter).toHaveAttribute('aria-label', /Semua Kategori/);
+    await expect(page.getByRole('button', { name: 'Tambah Bakso' })).toBeVisible();
+
     // Add standard + variant + weight items
     await page.getByRole('button', { name: 'Tambah Kopi Susu' }).click();
 
@@ -277,13 +309,22 @@ test.describe('LaciLoka POS Offline - Full E2E Suite (v1.2)', () => {
     await expect(page.getByText(/Total Diskon/i)).toHaveCount(0);
     await expect(page.getByText(/0\.5 kg/)).toBeVisible();
 
-    // #3 Custom date range opens CalendarDatePickerModal
+    // #3 Custom date range opens CalendarDatePickerModal (periode kini dropdown di samping kalender)
+    await expect(page.getByTestId('report-period-dropdown')).toBeVisible();
+    await page.getByTestId('report-period-dropdown').click();
+    await expect(page.getByTestId('report-period-dropdown-menu')).toBeVisible({ timeout: 5_000 });
     await page.getByTestId('report-period-custom').click();
     await expect(page.getByTestId('calendar-date-picker-modal')).toBeVisible({ timeout: 5_000 });
     await page.getByTestId('calendar-today-btn').click();
     await page.getByTestId('calendar-confirm-btn').click();
     await expect(page.getByTestId('calendar-date-picker-modal')).toHaveCount(0, { timeout: 5_000 });
     await expect(page.getByTestId('report-date-range-pill')).toBeVisible();
+
+    // Periode 7 Hari lewat dropdown yang sama
+    await page.getByTestId('report-period-dropdown').click();
+    await page.getByTestId('report-period-7days').click();
+    await expect(page.getByTestId('report-period-dropdown')).toContainText('7 Hari');
+    await expect(page.getByText('Rp 45.000').first()).toBeVisible();
 
     // Analytics tabs
     await page.getByRole('tab', { name: 'Jam Sibuk' }).click();
@@ -436,6 +477,52 @@ test.describe('LaciLoka POS Offline - Full E2E Suite (v1.2)', () => {
     // Direct Active License Status
     await expect(page.getByText('AKTIF PERMANEN', { exact: true })).toBeVisible({ timeout: 10_000 });
     await checkNoHorizontalOverflow(page);
+
+    // 3. Satuan Lengkap OFF -> hanya satuan inti, ON -> semua 36 satuan
+    const unitModeSwitch = page.getByRole('switch').nth(4);
+    await unitModeSwitch.scrollIntoViewIfNeeded();
+    await expect(page.getByText('Satuan Lengkap', { exact: true })).toBeVisible();
+    await expect(unitModeSwitch).toBeChecked();
+    await unitModeSwitch.click();
+    await expect(unitModeSwitch).not.toBeChecked();
+    await dismissToastIfVisible(page);
+
+    await bottomTab(page, 'Produk').click();
+    await page.getByTestId('header-add-product-btn').click();
+    await page.getByTestId('unit-picker-trigger').click();
+    await expect(page.getByTestId('unit-picker-modal')).toBeVisible({ timeout: 5_000 });
+    const unitModal = page.getByTestId('unit-picker-modal');
+    for (const coreUnit of ['Pcs (Buah / Satuan)', 'Porsi', 'Bungkus', 'Sachet', 'Botol']) {
+      await expect(unitModal.getByText(coreUnit, { exact: true })).toBeVisible();
+    }
+    for (const extraUnit of ['Kilogram (kg)', 'Renceng (Umumnya 10/12 sachet)', 'Strip (Umumnya 10 tablet)']) {
+      await expect(unitModal.getByText(extraUnit, { exact: true })).toHaveCount(0);
+    }
+    await unitModal.getByLabel('Tutup').click();
+    await expect(unitModal).toHaveCount(0, { timeout: 5_000 });
+    await page.getByLabel('Kembali').last().click();
+    await expect(page.getByTestId('header-add-product-btn')).toBeVisible({ timeout: 10_000 });
+
+    await bottomTab(page, 'Pengaturan').click();
+    const unitModeSwitchOn = page.getByRole('switch').nth(4);
+    await unitModeSwitchOn.scrollIntoViewIfNeeded();
+    await unitModeSwitchOn.click();
+    await expect(unitModeSwitchOn).toBeChecked();
+    await dismissToastIfVisible(page);
+
+    await bottomTab(page, 'Produk').click();
+    await page.getByTestId('header-add-product-btn').click();
+    await page.getByTestId('unit-picker-trigger').click();
+    await expect(page.getByTestId('unit-picker-modal')).toBeVisible({ timeout: 5_000 });
+    await expect(
+      page.getByTestId('unit-picker-modal').getByText('Kilogram (kg)', { exact: true })
+    ).toBeVisible();
+    await page.getByTestId('unit-picker-modal').getByLabel('Tutup').click();
+    await expect(page.getByTestId('unit-picker-modal')).toHaveCount(0, { timeout: 5_000 });
+    await page.getByLabel('Kembali').last().click();
+    await expect(page.getByTestId('header-add-product-btn')).toBeVisible({ timeout: 10_000 });
+    await checkNoHorizontalOverflow(page);
+
     expect(errors).toEqual([]);
   });
 });

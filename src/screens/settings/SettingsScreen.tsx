@@ -673,9 +673,11 @@ export default function SettingsScreen(): React.JSX.Element {
 
             <View style={styles.toggleRow}>
               <View style={styles.flex1}>
-                <Text style={styles.toggleTitle}>Satuan Kg / Liter</Text>
+                <Text style={styles.toggleTitle}>Satuan Lengkap</Text>
                 <Text style={styles.toggleSub}>
-                  Izinkan penjualan berat/volume desimal dengan numpad cepat
+                  {featureFlags.enableWeightUnits
+                    ? 'Semua satuan aktif: grosir, apotek, serta timbang kg/liter.'
+                    : 'Hanya satuan inti: pcs, porsi, bungkus, sachet, botol, dus.'}
                 </Text>
               </View>
               <Switch
@@ -684,10 +686,10 @@ export default function SettingsScreen(): React.JSX.Element {
                   updateFeatureFlags({ enableWeightUnits: v });
                   showToast(
                     'info',
-                    v ? 'Satuan Kg / Liter Aktif' : 'Satuan Kg / Liter Nonaktif',
+                    v ? 'Satuan Lengkap Aktif' : 'Satuan Inti Saja',
                     v
-                      ? 'Numpad desimal untuk produk Kg dan Liter diaktifkan.'
-                      : 'Input desimal Kg dan Liter dinonaktifkan.'
+                      ? 'Semua satuan UMKM tampil, termasuk kg, gram, ons, liter, ml, dan meter.'
+                      : 'Daftar satuan diringkas ke satuan yang paling sering dipakai.'
                   );
                 }}
                 trackColor={{ false: colors.border, true: colors.primary }}
