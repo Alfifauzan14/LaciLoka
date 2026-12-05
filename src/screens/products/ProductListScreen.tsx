@@ -109,26 +109,42 @@ export default function ProductListScreen(): React.JSX.Element {
       product.max_variant_price !== null
     ) {
       if (product.min_variant_price === product.max_variant_price) {
-        return <CurrencyText amount={product.min_variant_price} style={styles.productPrice} />;
+        return (
+          <CurrencyText
+            amount={product.min_variant_price}
+            style={styles.productPrice}
+            adjustsFontSizeToFit
+            minimumFontScale={0.75}
+          />
+        );
       }
       return (
-        <Text style={[styles.productPrice, tabularNumsStyle]}>
+        <Text
+          style={[styles.productPrice, tabularNumsStyle]}
+          adjustsFontSizeToFit
+          minimumFontScale={0.75}
+        >
           {formatRupiah(product.min_variant_price)} - {formatRupiah(product.max_variant_price)}
         </Text>
       );
     }
-    return <CurrencyText amount={product.sell_price} style={styles.productPrice} />;
+    return (
+      <CurrencyText
+        amount={product.sell_price}
+        style={styles.productPrice}
+        adjustsFontSizeToFit
+        minimumFontScale={0.75}
+      />
+    );
   };
 
-  const renderStockBadge = (product: ProductWithSummary) => {
+  const renderStockText = (product: ProductWithSummary) => {
     const unitLabel = formatUnitShort(product.unit_type);
     if (product.track_stock === 0) {
       return (
-        <View style={[styles.stockBadge, styles.stockBadgeSuccess]}>
-          <Text style={[styles.stockText, styles.stockTextSuccess]}>
-            Stok Tanpa Batas
-          </Text>
-        </View>
+        <Text style={[styles.stockText, styles.stockTextSuccess]} numberOfLines={1}>
+          Stok Tanpa Batas
+        </Text>
       );
     }
 
@@ -138,55 +154,59 @@ export default function ProductListScreen(): React.JSX.Element {
 
       if (product.variant_count === 0 || totalStock <= 0) {
         return (
-          <View style={[styles.stockBadge, styles.stockBadgeDanger]}>
-            <Text style={[styles.stockText, styles.stockTextDanger]}>Stok Habis</Text>
-          </View>
+          <Text style={[styles.stockText, styles.stockTextDanger]} numberOfLines={1}>
+            Stok Habis
+          </Text>
         );
       }
 
       if (minVariantStock !== null && minVariantStock <= product.min_stock) {
         return (
-          <View style={[styles.stockBadge, styles.stockBadgeWarning]}>
-            <Text style={[styles.stockText, styles.stockTextWarning, tabularNumsStyle]}>
-              Stok Menipis: {totalStock} {unitLabel}
-            </Text>
-          </View>
+          <Text
+            style={[styles.stockText, styles.stockTextWarning, tabularNumsStyle]}
+            numberOfLines={1}
+          >
+            Stok Menipis: {totalStock} {unitLabel}
+          </Text>
         );
       }
 
       return (
-        <View style={[styles.stockBadge, styles.stockBadgeSuccess]}>
-          <Text style={[styles.stockText, styles.stockTextSuccess, tabularNumsStyle]}>
-            Stok: {totalStock} {unitLabel}
-          </Text>
-        </View>
+        <Text
+          style={[styles.stockText, styles.stockTextSuccess, tabularNumsStyle]}
+          numberOfLines={1}
+        >
+          Stok: {totalStock} {unitLabel}
+        </Text>
       );
     }
 
     if (product.stock_qty <= 0) {
       return (
-        <View style={[styles.stockBadge, styles.stockBadgeDanger]}>
-          <Text style={[styles.stockText, styles.stockTextDanger]}>Stok Habis</Text>
-        </View>
+        <Text style={[styles.stockText, styles.stockTextDanger]} numberOfLines={1}>
+          Stok Habis
+        </Text>
       );
     }
 
     if (product.stock_qty <= product.min_stock) {
       return (
-        <View style={[styles.stockBadge, styles.stockBadgeWarning]}>
-          <Text style={[styles.stockText, styles.stockTextWarning, tabularNumsStyle]}>
-            Stok Menipis: {product.stock_qty} {unitLabel}
-          </Text>
-        </View>
+        <Text
+          style={[styles.stockText, styles.stockTextWarning, tabularNumsStyle]}
+          numberOfLines={1}
+        >
+          Stok Menipis: {product.stock_qty} {unitLabel}
+        </Text>
       );
     }
 
     return (
-      <View style={[styles.stockBadge, styles.stockBadgeSuccess]}>
-        <Text style={[styles.stockText, styles.stockTextSuccess, tabularNumsStyle]}>
-          Stok: {product.stock_qty} {unitLabel}
-        </Text>
-      </View>
+      <Text
+        style={[styles.stockText, styles.stockTextSuccess, tabularNumsStyle]}
+        numberOfLines={1}
+      >
+        Stok: {product.stock_qty} {unitLabel}
+      </Text>
     );
   };
 
@@ -401,15 +421,13 @@ export default function ProductListScreen(): React.JSX.Element {
                           : formatUnitShort(item.unit_type)}
                       </Text>
                       {renderPrice(item)}
-                      <View style={styles.badgeRow}>
-                        {renderStockBadge(item)}
-                        {item.has_variants === 1 && (
-                          <View style={styles.variantPill}>
-                            <Text style={[styles.variantPillText, tabularNumsStyle]}>
-                              {item.variant_count} Varian
-                            </Text>
-                          </View>
-                        )}
+                      <View style={styles.metaLineRow}>
+                        {renderStockText(item)}
+                        {item.has_variants === 1 ? (
+                          <Text style={[styles.variantText, tabularNumsStyle]} numberOfLines={1}>
+                            · {item.variant_count} Varian
+                          </Text>
+                        ) : null}
                       </View>
                     </View>
 
@@ -503,7 +521,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   searchWrap: {
-    flex: 1,
+    flex: 7,
     minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
@@ -514,9 +532,11 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.md,
     gap: spacing.sm,
+    overflow: 'hidden',
   },
   searchInput: {
     flex: 1,
+    minWidth: 0,
     ...typography.body,
     color: colors.textPrimary,
     minHeight: touchTarget.minHeight,
@@ -529,7 +549,8 @@ const styles = StyleSheet.create({
     marginRight: -spacing.md,
   },
   filterDropdown: {
-    maxWidth: 168,
+    flex: 3,
+    minWidth: 0,
   },
   errorBanner: {
     marginHorizontal: spacing.lg,
@@ -608,17 +629,12 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.textSecondary,
   },
-  variantPill: {
-    backgroundColor: colors.primarySoft,
-    borderRadius: radius.sm,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-  },
-  variantPillText: {
+  variantText: {
     ...typography.caption,
+    fontWeight: '600',
     color: colors.primary,
   },
-  badgeRow: {
+  metaLineRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',
@@ -628,26 +644,9 @@ const styles = StyleSheet.create({
     ...typography.bodyBold,
     color: colors.primary,
   },
-  stockBadge: {
-    borderRadius: radius.sm,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
-    borderWidth: 1,
-  },
-  stockBadgeSuccess: {
-    backgroundColor: colors.successSoft,
-    borderColor: colors.success,
-  },
-  stockBadgeWarning: {
-    backgroundColor: colors.warningSoft,
-    borderColor: colors.accentDark,
-  },
-  stockBadgeDanger: {
-    backgroundColor: colors.dangerSoft,
-    borderColor: colors.dangerBorder,
-  },
   stockText: {
     ...typography.caption,
+    fontWeight: '600',
   },
   stockTextSuccess: {
     color: colors.successText,

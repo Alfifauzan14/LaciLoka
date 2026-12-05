@@ -76,11 +76,9 @@ export const CartPanel: React.FC<CartPanelProps> = ({
             Keranjang
           </Text>
           {items.length > 0 ? (
-            <View style={styles.countBadge}>
-              <Text style={[styles.countBadgeText, tabularNumsStyle]}>
-                {items.length} item
-              </Text>
-            </View>
+            <Text style={[styles.countText, tabularNumsStyle]}>
+              · {items.length} item
+            </Text>
           ) : null}
         </View>
 
@@ -387,7 +385,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   header: {
-    height: 38,
+    height: 44,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -404,23 +402,18 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     ...typography.h2,
+    fontSize: 18,
     color: colors.textPrimary,
   },
-  countBadge: {
-    backgroundColor: colors.primarySoft,
-    borderRadius: radius.pill,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-  },
-  countBadgeText: {
+  countText: {
     ...typography.caption,
-    fontSize: 11,
-    lineHeight: 14,
+    fontSize: 13,
+    fontWeight: '700',
     color: colors.primary,
   },
   exitBtn: {
-    height: 32,
-    paddingHorizontal: 10,
+    height: 38,
+    paddingHorizontal: 12,
     borderRadius: radius.sm,
     borderWidth: 1,
     borderColor: colors.border,
@@ -430,7 +423,8 @@ const styles = StyleSheet.create({
   },
   exitBtnText: {
     ...typography.caption,
-    fontWeight: '600',
+    fontSize: 13,
+    fontWeight: '700',
     color: colors.textPrimary,
   },
   btnPressed: {
@@ -569,19 +563,19 @@ const styles = StyleSheet.create({
   },
   itemName: {
     ...typography.bodyBold,
-    fontSize: 13,
-    lineHeight: 17,
+    fontSize: 15,
+    lineHeight: 20,
     color: colors.textPrimary,
   },
   itemUnitPrice: {
     ...typography.caption,
-    fontSize: 11,
-    lineHeight: 15,
+    fontSize: 13,
+    lineHeight: 17,
     color: colors.textSecondary,
   },
   deleteBtn: {
-    width: 34,
-    height: 34,
+    width: 40,
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.sm,
@@ -597,17 +591,18 @@ const styles = StyleSheet.create({
   },
   itemSubtotal: {
     ...typography.bodyBold,
+    fontSize: 15,
     color: colors.primary,
     flexShrink: 1,
   },
   stepper: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 6,
   },
   stepBtn: {
-    minWidth: 36,
-    minHeight: 36,
+    minWidth: 42,
+    minHeight: 42,
     borderRadius: radius.sm,
     borderWidth: 1,
     borderColor: colors.border,
@@ -625,8 +620,9 @@ const styles = StyleSheet.create({
   },
   stepQty: {
     ...typography.bodyBold,
+    fontSize: 15,
     color: colors.textPrimary,
-    minWidth: 26,
+    minWidth: 30,
     textAlign: 'center',
   },
   footer: {
@@ -656,11 +652,12 @@ const styles = StyleSheet.create({
   },
   totalLabel: {
     ...typography.h2,
+    fontSize: 18,
     color: colors.textPrimary,
   },
   totalValue: {
-    fontSize: 20,
-    lineHeight: 24,
+    fontSize: 22,
+    lineHeight: 26,
     fontFamily: typography.display.fontFamily,
     fontWeight: '800',
     color: colors.successText,
@@ -671,7 +668,7 @@ const styles = StyleSheet.create({
   },
   saveBillBtn: {
     flex: 0.42,
-    height: 44,
+    height: 50,
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.primary,
@@ -689,12 +686,12 @@ const styles = StyleSheet.create({
   },
   saveBillBtnText: {
     ...typography.bodyBold,
-    fontSize: 13,
+    fontSize: 14,
     color: colors.primary,
   },
   checkoutBtn: {
     flex: 1,
-    height: 44,
+    height: 50,
     borderRadius: radius.md,
     backgroundColor: colors.primary,
     alignItems: 'center',
@@ -712,6 +709,7 @@ const styles = StyleSheet.create({
   },
   checkoutBtnText: {
     ...typography.bodyBold,
+    fontSize: 16,
     color: colors.card,
   },
   checkoutBtnTextDisabled: {

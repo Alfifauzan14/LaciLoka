@@ -655,7 +655,7 @@ export const CashierScreen: React.FC = () => {
             <View style={styles.searchBox}>
               <MaterialCommunityIcons
                 name="magnify"
-                size={20}
+                size={22}
                 color={colors.textSecondary}
               />
               <TextInput
@@ -668,7 +668,7 @@ export const CashierScreen: React.FC = () => {
                   isSearchFocusedRef.current = false;
                   focusHidInput();
                 }}
-                placeholder="Cari nama produk atau barcode..."
+                placeholder="Cari produk / barcode..."
                 placeholderTextColor={colors.textSecondary}
                 style={styles.searchInput}
                 returnKeyType="search"
@@ -683,33 +683,11 @@ export const CashierScreen: React.FC = () => {
                 >
                   <MaterialCommunityIcons
                     name="close-circle"
-                    size={18}
+                    size={20}
                     color={colors.textSecondary}
                   />
                 </Pressable>
               ) : null}
-
-              <View style={styles.searchDivider} />
-
-              <FilterDropdown
-                label={activeCategoryName}
-                icon="funnel-outline"
-                compact
-                active={selectedCategoryId !== null}
-                options={categoryFilterOptions}
-                selectedKey={
-                  selectedCategoryId === null ? 'all' : `category-${selectedCategoryId}`
-                }
-                onSelect={(key) => {
-                  setSelectedCategoryId(key === 'all' ? null : Number(key.replace('category-', '')));
-                }}
-                modalTitle="Filter Kategori Produk"
-                modalSubtitle="Pilih kategori untuk mempersempit daftar produk di kasir."
-                accessibilityLabel={`Filter kategori kasir, saat ini ${activeCategoryName}`}
-                testID="cashier-filter-dropdown"
-                optionTestIDPrefix="cashier-filter-option"
-                style={styles.categoryDropdown}
-              />
             </View>
 
             <Pressable
@@ -723,10 +701,29 @@ export const CashierScreen: React.FC = () => {
             >
               <MaterialCommunityIcons
                 name="barcode-scan"
-                size={22}
+                size={24}
                 color={colors.primary}
               />
             </Pressable>
+
+            <FilterDropdown
+              label={activeCategoryName}
+              icon="funnel-outline"
+              active={selectedCategoryId !== null}
+              options={categoryFilterOptions}
+              selectedKey={
+                selectedCategoryId === null ? 'all' : `category-${selectedCategoryId}`
+              }
+              onSelect={(key) => {
+                setSelectedCategoryId(key === 'all' ? null : Number(key.replace('category-', '')));
+              }}
+              modalTitle="Filter Kategori Produk"
+              modalSubtitle="Pilih kategori untuk mempersempit daftar produk di kasir."
+              accessibilityLabel={`Filter kategori kasir, saat ini ${activeCategoryName}`}
+              testID="cashier-filter-dropdown"
+              optionTestIDPrefix="cashier-filter-option"
+              style={styles.categoryDropdown}
+            />
           </View>
 
           {scanNotice ? (
@@ -1017,23 +1014,25 @@ const styles = StyleSheet.create({
     top: -100,
   },
   leftPanel: {
-    flex: 55,
+    flex: 56,
     minWidth: 0,
     padding: spacing.md,
+    gap: spacing.sm,
   },
   rightPanel: {
-    flex: 45,
+    flex: 44,
     minWidth: 0,
   },
   topBar: {
-    height: 48,
+    height: 50,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
   },
   searchBox: {
     flex: 1,
-    height: 48,
+    minWidth: 0,
+    height: 50,
     backgroundColor: colors.card,
     borderRadius: radius.md,
     borderWidth: 1,
@@ -1042,11 +1041,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: spacing.md,
     gap: spacing.xs,
+    overflow: 'hidden',
   },
   searchInput: {
     flex: 1,
+    minWidth: 0,
     height: '100%',
     ...typography.body,
+    fontSize: 15,
     color: colors.textPrimary,
   },
   clearSearchBtn: {
@@ -1056,20 +1058,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   scanBtn: {
-    width: touchTarget.minWidth,
-    height: touchTarget.minHeight,
+    width: 50,
+    height: 50,
     borderRadius: radius.md,
-    backgroundColor: colors.primarySoft,
+    backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   scanBtnPressed: {
     opacity: 0.8,
   },
   noticeBanner: {
-    marginTop: spacing.xs,
     backgroundColor: colors.primarySoft,
     borderRadius: radius.sm,
     paddingHorizontal: spacing.sm,
@@ -1081,16 +1083,8 @@ const styles = StyleSheet.create({
   },
   categoryDropdown: {
     flexShrink: 0,
-    minHeight: 36,
-    paddingHorizontal: spacing.sm,
-    borderWidth: 0,
-    backgroundColor: 'transparent',
-  },
-  searchDivider: {
-    width: 1,
-    height: 22,
-    backgroundColor: colors.border,
-    flexShrink: 0,
+    width: 144,
+    minWidth: 0,
   },
   gridWrap: {
     flex: 1,

@@ -227,16 +227,9 @@ export default function TransactionHistoryScreen(): React.JSX.Element {
                     <View style={styles.left}>
                       <View style={styles.receiptRow}>
                         <Text style={styles.receiptNo}>{item.receipt_no}</Text>
-                        <View
-                          style={[
-                            styles.statusBadge,
-                            { backgroundColor: badge.bg, borderColor: badge.border },
-                          ]}
-                        >
-                          <Text style={[styles.statusBadgeText, { color: badge.text }]}>
-                            {badge.label}
-                          </Text>
-                        </View>
+                        <Text style={[styles.statusText, { color: badge.text }]}>
+                          · {badge.label}
+                        </Text>
                       </View>
                       <Text style={styles.dateText}>{formatDateTimeWib(item.created_at)}</Text>
                       <Text style={styles.metaText}>
@@ -321,7 +314,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   searchWrap: {
-    flex: 1,
+    flex: 7,
     minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
@@ -332,9 +325,11 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.md,
     gap: spacing.sm,
+    overflow: 'hidden',
   },
   searchInput: {
     flex: 1,
+    minWidth: 0,
     ...typography.body,
     color: colors.textPrimary,
     minHeight: 48,
@@ -347,7 +342,8 @@ const styles = StyleSheet.create({
     marginRight: -spacing.md,
   },
   filterDropdown: {
-    maxWidth: 150,
+    flex: 3,
+    minWidth: 0,
   },
   errorWrap: {
     paddingHorizontal: spacing.lg,
@@ -412,14 +408,9 @@ const styles = StyleSheet.create({
     ...typography.bodyBold,
     color: colors.textPrimary,
   },
-  statusBadge: {
-    borderWidth: 1,
-    borderRadius: radius.sm,
-    paddingHorizontal: spacing.xs + 2,
-    paddingVertical: 1,
-  },
-  statusBadgeText: {
+  statusText: {
     ...typography.caption,
+    fontWeight: '700',
   },
   dateText: {
     ...typography.caption,

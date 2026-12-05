@@ -169,21 +169,17 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
         const badgeLabel = getUnitBadgeLabel(item);
 
         let stockLabel = 'Stok Tanpa Batas';
-        let stockBg: string = colors.successSoft;
         let stockColor: string = colors.successText;
 
         if (isTracked) {
           if (isOutOfStock) {
             stockLabel = 'Stok Habis';
-            stockBg = colors.dangerSoft;
             stockColor = colors.dangerText;
           } else if (isLowStock) {
             stockLabel = `Stok: ${effectiveStock} ${unitShort}`;
-            stockBg = colors.warningSoft;
             stockColor = colors.warningText;
           } else {
             stockLabel = `Stok: ${effectiveStock} ${unitShort}`;
-            stockBg = colors.canvas;
             stockColor = colors.textSecondary;
           }
         }
@@ -210,19 +206,11 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
                 <View style={styles.imagePlaceholder}>
                   <MaterialCommunityIcons
                     name={getFallbackIconName(item)}
-                    size={28}
+                    size={30}
                     color={colors.primary}
                   />
                 </View>
               )}
-
-              {badgeLabel ? (
-                <View style={styles.typeBadge}>
-                  <Text style={styles.typeBadgeText} numberOfLines={1}>
-                    {badgeLabel}
-                  </Text>
-                </View>
-              ) : null}
             </View>
 
             <View style={styles.cardBody}>
@@ -230,7 +218,12 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
                 {item.name}
               </Text>
               <View style={styles.priceRow}>
-                <Text style={[styles.productPrice, tabularNumsStyle]} numberOfLines={1}>
+                <Text
+                  style={[styles.productPrice, tabularNumsStyle]}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                >
                   {getDisplayPrice(item)}
                 </Text>
                 {item.has_variants !== 1 ? (
@@ -239,16 +232,21 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
                   </Text>
                 ) : null}
               </View>
-              {trackStockEnabled ? (
-                <View style={[styles.stockBadge, { backgroundColor: stockBg }]}>
+              <View style={styles.metaRow}>
+                {trackStockEnabled ? (
                   <Text
                     style={[styles.stockText, tabularNumsStyle, { color: stockColor }]}
                     numberOfLines={1}
                   >
                     {stockLabel}
                   </Text>
-                </View>
-              ) : null}
+                ) : null}
+                {badgeLabel ? (
+                  <Text style={styles.typeLabelText} numberOfLines={1}>
+                    {trackStockEnabled ? `· ${badgeLabel}` : badgeLabel}
+                  </Text>
+                ) : null}
+              </View>
             </View>
           </Pressable>
         );
@@ -304,7 +302,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border,
-    padding: 10,
+    padding: 12,
   },
   spacer: {
     flex: 1,
@@ -323,7 +321,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: colors.canvas,
     marginBottom: spacing.sm,
-    position: 'relative',
   },
   image: {
     width: '100%',
@@ -333,35 +330,18 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.primarySoft,
-  },
-  typeBadge: {
-    position: 'absolute',
-    top: 6,
-    right: 6,
-    maxWidth: '90%',
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.primary,
-    borderRadius: radius.pill,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-  },
-  typeBadgeText: {
-    ...typography.caption,
-    fontSize: 11,
-    lineHeight: 14,
-    color: colors.primary,
+    backgroundColor: colors.canvas,
   },
   cardBody: {
     flex: 1,
     justifyContent: 'space-between',
-    gap: 4,
+    gap: 5,
   },
   productName: {
     ...typography.bodyBold,
+    fontSize: 15,
+    lineHeight: 20,
     color: colors.textPrimary,
-    lineHeight: 18,
   },
   priceRow: {
     flexDirection: 'row',
@@ -370,23 +350,33 @@ const styles = StyleSheet.create({
   },
   productPrice: {
     ...typography.bodyBold,
+    fontSize: 16,
+    lineHeight: 20,
     color: colors.primary,
     flexShrink: 1,
   },
   unitSuffix: {
     ...typography.caption,
-    fontSize: 11,
+    fontSize: 12,
     color: colors.textSecondary,
     flexShrink: 0,
   },
-  stockBadge: {
-    alignSelf: 'flex-start',
-    borderRadius: radius.sm,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 4,
     marginTop: 2,
   },
   stockText: {
     ...typography.caption,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  typeLabelText: {
+    ...typography.caption,
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.primary,
   },
 });

@@ -1,15 +1,16 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
+  Modal as RNModal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Modal } from './Modal';
 import { colors, radius, spacing, touchTarget, typography } from '../../constants/theme';
 
 export type FilterDropdownIcon = keyof typeof Ionicons.glyphMap;
@@ -41,9 +42,15 @@ export interface FilterDropdownProps {
   style?: StyleProp<ViewStyle>;
 }
 
+interface AnchorRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 /**
- * Filter ringkas berbentuk tombol + menu vertikal.
- * Dipakai agar baris filter kategori/periode tidak lagi memakan satu baris penuh.
+ * Filter ringkas berbentuk tombol + menu dropdown ke bawah (posisi kanan).
  */
 export function FilterDropdown({
   label,
@@ -51,8 +58,6 @@ export function FilterDropdown({
   options,
   selectedKey,
   onSelect,
-  modalTitle,
-  modalSubtitle,
   accessibilityLabel,
   active = false,
   compact = false,
@@ -60,130 +65,191 @@ export function FilterDropdown({
   optionTestIDPrefix,
   style,
 }: FilterDropdownProps): React.JSX.Element {
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const triggerRef = useRef<React.ComponentRef<typeof View> | null>(null);
   const [open, setOpen] = useState(false);
+  const [anchor, setAnchor] = useState<AnchorRect | null>(null);
 
   const selectedOption = useMemo(
     () => options.find((option) => option.key === selectedKey),
     [options, selectedKey]
   );
 
+  const handleOpen = () => {
+    const node = triggerRef.current;
+    if (node && typeof node.measureInWindow === 'function') {
+      node.measureInWindow((x: number, y: number, width: number, height: number) => {
+        if (width > 0 && height > 0) {
+          setAnchor({ x, y, width, height });
+        } else {
+          setAnchor(null);
+        }
+        setOpen(true);
+      });
+    } else {
+      setAnchor(null);
+      setOpen(true);
+    }
+  };
+
   const handleSelect = (key: string) => {
     setOpen(false);
     onSelect(key);
   };
 
+  const menuWidth = Math.min(260, Math.max(200, windowWidth - spacing.lg * 2));
+  const rawTop = anchor ? anchor.y + anchor.height + 6 : 120;
+  const maxMenuHeight = Math.max(160, Math.min(340, windowHeight - rawTop - spacing.lg));
+  const menuTop = Math.min(rawTop, Math.max(spacing.lg, windowHeight - maxMenuHeight - spacing.lg));
+
+  // Align right edge with the trigger when possible, clamped inside the screen
+  const rawRight = anchor ? windowWidth - (anchor.x + anchor.width) : spacing.lg;
+  const menuRight = Math.max(
+    spacing.md,
+    Math.min(rawRight, windowWidth - menuWidth - spacing.md)
+  );
+
   return (
     <>
-      <Pressable
-        onPress={() => setOpen(true)}
-        testID={testID}
-        accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel}
-        accessibilityState={{ expanded: open }}
-        hitSlop={6}
-        style={({ pressed }) => [
-          styles.trigger,
-          active && styles.triggerActive,
-          pressed && styles.triggerPressed,
-          style,
-        ]}
-      >
-        <Ionicons
-          name={selectedOption?.icon ?? icon}
-          size={16}
-          color={active ? colors.primary : colors.textSecondary}
-        />
-        {compact ? null : (
-          <Text
-            style={[styles.triggerText, active && styles.triggerTextActive]}
-            numberOfLines={1}
-          >
-            {label}
-          </Text>
-        )}
-        <Ionicons
-          name="chevron-down"
-          size={14}
-          color={active ? colors.primary : colors.textSecondary}
-        />
-      </Pressable>
-
-      <Modal
-        visible={open}
-        onClose={() => setOpen(false)}
-        title={modalTitle}
-        subtitle={modalSubtitle}
-        testID={testID ? `${testID}-menu` : undefined}
-      >
-        <ScrollView
-          style={styles.list}
-          contentContainerStyle={styles.listContent}
-          keyboardShouldPersistTaps="handled"
+      <View ref={triggerRef} collapsable={false} style={[styles.triggerWrap, style]}>
+        <Pressable
+          onPress={handleOpen}
+          testID={testID}
+          accessibilityRole="button"
+          accessibilityLabel={accessibilityLabel}
+          accessibilityState={{ expanded: open }}
+          hitSlop={4}
+          style={({ pressed }) => [
+            styles.trigger,
+            active && styles.triggerActive,
+            pressed && styles.triggerPressed,
+          ]}
         >
-          {options.map((option) => {
-            const selected = option.key === selectedKey;
-            const warning = option.tone === 'warning';
-            return (
-              <Pressable
-                key={option.key}
-                onPress={() => handleSelect(option.key)}
-                testID={optionTestIDPrefix ? `${optionTestIDPrefix}-${option.key}` : undefined}
-                accessibilityRole="button"
-                accessibilityState={{ selected }}
-                accessibilityLabel={option.label}
-                style={({ pressed }) => [
-                  styles.optionRow,
-                  selected && styles.optionRowSelected,
-                  pressed && styles.optionRowPressed,
-                ]}
-              >
-                {option.icon ? (
-                  <Ionicons
-                    name={option.icon}
-                    size={18}
-                    color={
-                      selected
-                        ? colors.primary
-                        : warning
-                          ? colors.warningText
-                          : colors.textSecondary
-                    }
-                  />
-                ) : null}
-                <View style={styles.optionTextWrap}>
-                  <Text
-                    style={[
-                      styles.optionLabel,
-                      warning && styles.optionLabelWarning,
-                      selected && styles.optionLabelSelected,
+          <Ionicons
+            name={selectedOption?.icon ?? icon}
+            size={16}
+            color={active ? colors.primary : colors.textSecondary}
+          />
+          {compact ? null : (
+            <Text
+              style={[styles.triggerText, active && styles.triggerTextActive]}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+            >
+              {label}
+            </Text>
+          )}
+          <Ionicons
+            name={open ? 'chevron-up' : 'chevron-down'}
+            size={14}
+            color={active ? colors.primary : colors.textSecondary}
+          />
+        </Pressable>
+      </View>
+
+      <RNModal
+        visible={open}
+        transparent
+        animationType="none"
+        supportedOrientations={['portrait', 'landscape']}
+        onRequestClose={() => setOpen(false)}
+      >
+        <View style={styles.portalRoot}>
+          <Pressable
+            style={styles.backdrop}
+            onPress={() => setOpen(false)}
+            accessibilityRole="button"
+            accessibilityLabel="Tutup menu filter"
+          />
+
+          <View
+            testID={testID ? `${testID}-menu` : undefined}
+            style={[
+              styles.dropdownMenu,
+              {
+                top: menuTop,
+                right: menuRight,
+                width: menuWidth,
+                maxHeight: maxMenuHeight,
+              },
+            ]}
+          >
+            <ScrollView
+              style={styles.list}
+              contentContainerStyle={styles.listContent}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              {options.map((option, index) => {
+                const selected = option.key === selectedKey;
+                const warning = option.tone === 'warning';
+                return (
+                  <Pressable
+                    key={option.key}
+                    onPress={() => handleSelect(option.key)}
+                    testID={optionTestIDPrefix ? `${optionTestIDPrefix}-${option.key}` : undefined}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected }}
+                    accessibilityLabel={option.label}
+                    style={({ pressed }) => [
+                      styles.optionRow,
+                      index > 0 && styles.optionDivider,
+                      pressed && styles.optionRowPressed,
                     ]}
-                    numberOfLines={1}
                   >
-                    {option.label}
-                  </Text>
-                  {option.hint ? (
-                    <Text style={styles.optionHint} numberOfLines={2}>
-                      {option.hint}
-                    </Text>
-                  ) : null}
-                </View>
-                {selected ? (
-                  <Ionicons name="checkmark" size={18} color={colors.primary} />
-                ) : null}
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </Modal>
+                    {option.icon ? (
+                      <Ionicons
+                        name={option.icon}
+                        size={17}
+                        color={
+                          selected
+                            ? colors.primary
+                            : warning
+                              ? colors.warningText
+                              : colors.textSecondary
+                        }
+                      />
+                    ) : null}
+                    <View style={styles.optionTextWrap}>
+                      <Text
+                        style={[
+                          styles.optionLabel,
+                          warning && styles.optionLabelWarning,
+                          selected && styles.optionLabelSelected,
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {option.label}
+                      </Text>
+                      {option.hint ? (
+                        <Text style={styles.optionHint} numberOfLines={2}>
+                          {option.hint}
+                        </Text>
+                      ) : null}
+                    </View>
+                    {selected ? (
+                      <Ionicons name="checkmark" size={18} color={colors.primary} />
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        </View>
+      </RNModal>
     </>
   );
 }
 
 const styles = StyleSheet.create({
+  triggerWrap: {
+    flexShrink: 0,
+    minWidth: 0,
+  },
   trigger: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
     gap: spacing.xs,
     minHeight: touchTarget.minHeight,
     paddingHorizontal: spacing.sm + 2,
@@ -191,10 +257,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.card,
-    flexShrink: 0,
+    minWidth: 0,
   },
   triggerActive: {
-    backgroundColor: colors.primarySoft,
     borderColor: colors.primary,
   },
   triggerPressed: {
@@ -204,31 +269,50 @@ const styles = StyleSheet.create({
     ...typography.caption,
     fontSize: 13,
     color: colors.textPrimary,
-    flexShrink: 1,
+    flex: 1,
+    minWidth: 0,
   },
   triggerTextActive: {
     color: colors.primary,
+    fontWeight: '700',
+  },
+  portalRoot: {
+    flex: 1,
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(15, 23, 42, 0.14)',
+  },
+  dropdownMenu: {
+    position: 'absolute',
+    backgroundColor: colors.card,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    elevation: 8,
+    overflow: 'hidden',
   },
   list: {
-    maxHeight: 360,
+    flexGrow: 0,
   },
   listContent: {
-    gap: spacing.xs,
+    paddingVertical: spacing.xs,
   },
   optionRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    minHeight: touchTarget.minHeight,
+    minHeight: 46,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    borderRadius: radius.sm,
-    borderWidth: 1,
-    borderColor: 'transparent',
   },
-  optionRowSelected: {
-    backgroundColor: colors.primarySoft,
-    borderColor: colors.primary,
+  optionDivider: {
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
   },
   optionRowPressed: {
     backgroundColor: colors.canvas,
@@ -238,7 +322,8 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   optionLabel: {
-    ...typography.bodyBold,
+    ...typography.body,
+    fontWeight: '600',
     color: colors.textPrimary,
   },
   optionLabelWarning: {
@@ -246,6 +331,7 @@ const styles = StyleSheet.create({
   },
   optionLabelSelected: {
     color: colors.primary,
+    fontWeight: '700',
   },
   optionHint: {
     ...typography.caption,

@@ -57,6 +57,18 @@ const EMPTY_METRICS: DashboardMetrics = {
   lowStockCount: 0,
 };
 
+function getAdaptiveCurrencyFontSize(
+  amount: number,
+  baseSize: number,
+  minSize = 13
+): number {
+  const len = formatRupiah(amount).length;
+  if (len <= 10) return baseSize;
+  if (len <= 13) return Math.max(minSize, Math.round(baseSize * 0.76));
+  if (len <= 16) return Math.max(minSize, Math.round(baseSize * 0.62));
+  return Math.max(minSize, Math.round(baseSize * 0.5));
+}
+
 export default function DashboardScreen(): React.JSX.Element {
   const navigation = useNavigation<NavigationProp<NavParams>>();
   const { width: windowWidth } = useWindowDimensions();
@@ -184,41 +196,45 @@ export default function DashboardScreen(): React.JSX.Element {
             <Card style={styles.metricCard}>
               <View style={styles.metricHeader}>
                 <Text style={styles.metricLabel}>Omzet Hari Ini</Text>
-                <View style={[styles.metricIconWrap, { backgroundColor: colors.primarySoft }]}>
-                  <Ionicons name="wallet-outline" size={18} color={colors.primary} />
-                </View>
+                <Ionicons name="wallet-outline" size={18} color={colors.primary} />
               </View>
               <CurrencyText
                 amount={metrics.todayRevenue}
-                style={styles.metricValueDisplay}
-                numberOfLines={1}
+                style={[
+                  styles.metricValueDisplay,
+                  {
+                    fontSize: getAdaptiveCurrencyFontSize(metrics.todayRevenue, 26, 13),
+                    lineHeight: getAdaptiveCurrencyFontSize(metrics.todayRevenue, 26, 13) + 6,
+                  },
+                ]}
                 adjustsFontSizeToFit
-                minimumFontScale={0.68}
+                minimumFontScale={0.5}
               />
             </Card>
 
             <Card style={styles.metricCard}>
               <View style={styles.metricHeader}>
                 <Text style={styles.metricLabel}>Laba Bersih Hari Ini</Text>
-                <View style={[styles.metricIconWrap, { backgroundColor: colors.successSoft }]}>
-                  <Ionicons name="trending-up-outline" size={18} color={colors.successText} />
-                </View>
+                <Ionicons name="trending-up-outline" size={18} color={colors.successText} />
               </View>
               <CurrencyText
                 amount={metrics.todayProfit}
-                style={styles.metricValueSuccess}
-                numberOfLines={1}
+                style={[
+                  styles.metricValueSuccess,
+                  {
+                    fontSize: getAdaptiveCurrencyFontSize(metrics.todayProfit, 20, 13),
+                    lineHeight: getAdaptiveCurrencyFontSize(metrics.todayProfit, 20, 13) + 6,
+                  },
+                ]}
                 adjustsFontSizeToFit
-                minimumFontScale={0.72}
+                minimumFontScale={0.5}
               />
             </Card>
 
             <Card style={styles.metricCard}>
               <View style={styles.metricHeader}>
                 <Text style={styles.metricLabel}>Transaksi Hari Ini</Text>
-                <View style={[styles.metricIconWrap, { backgroundColor: colors.primarySoft }]}>
-                  <Ionicons name="receipt-outline" size={18} color={colors.primary} />
-                </View>
+                <Ionicons name="receipt-outline" size={18} color={colors.primary} />
               </View>
               <Text style={[styles.metricValueDark, tabularNumsStyle]}>
                 {metrics.todayTxCount}
@@ -231,29 +247,14 @@ export default function DashboardScreen(): React.JSX.Element {
               accessibilityRole="button"
               accessibilityLabel="Lihat produk stok menipis"
             >
-              <Card
-                style={[
-                  styles.metricCardFull,
-                  metrics.lowStockCount > 0 && styles.metricCardAlert,
-                ]}
-              >
+              <Card style={styles.metricCardFull}>
                 <View style={styles.metricHeader}>
                   <Text style={styles.metricLabel}>Stok Menipis</Text>
-                  <View
-                    style={[
-                      styles.metricIconWrap,
-                      {
-                        backgroundColor:
-                          metrics.lowStockCount > 0 ? colors.warningSoft : colors.primarySoft,
-                      },
-                    ]}
-                  >
-                    <Ionicons
-                      name="alert-circle-outline"
-                      size={18}
-                      color={metrics.lowStockCount > 0 ? colors.warningText : colors.textSecondary}
-                    />
-                  </View>
+                  <Ionicons
+                    name="alert-circle-outline"
+                    size={18}
+                    color={metrics.lowStockCount > 0 ? colors.warningText : colors.textSecondary}
+                  />
                 </View>
                 <View style={styles.lowStockRow}>
                   <Text
@@ -377,14 +378,10 @@ export default function DashboardScreen(): React.JSX.Element {
                       <View style={styles.txTitleRow}>
                         <Text style={styles.txReceiptNo}>{tx.receipt_no}</Text>
                         {tx.status === 'VOID' && (
-                          <View style={styles.voidBadge}>
-                            <Text style={styles.voidBadgeText}>VOID</Text>
-                          </View>
+                          <Text style={styles.voidText}>· VOID</Text>
                         )}
                         {tx.status === 'OPEN' && (
-                          <View style={styles.openBadge}>
-                            <Text style={styles.openBadgeText}>BELUM LUNAS</Text>
-                          </View>
+                          <Text style={styles.openText}>· BELUM LUNAS</Text>
                         )}
                       </View>
                       <Text style={styles.txDate}>{formatDateTimeWib(tx.created_at)}</Text>
@@ -681,28 +678,14 @@ const styles = StyleSheet.create({
     ...typography.bodyBold,
     color: colors.textPrimary,
   },
-  voidBadge: {
-    backgroundColor: colors.dangerSoft,
-    borderWidth: 1,
-    borderColor: colors.dangerBorder,
-    borderRadius: radius.sm,
-    paddingHorizontal: spacing.xs + 2,
-    paddingVertical: 1,
-  },
-  voidBadgeText: {
+  voidText: {
     ...typography.caption,
+    fontWeight: '700',
     color: colors.dangerText,
   },
-  openBadge: {
-    backgroundColor: colors.warningSoft,
-    borderWidth: 1,
-    borderColor: colors.accentDark,
-    borderRadius: radius.sm,
-    paddingHorizontal: spacing.xs + 2,
-    paddingVertical: 1,
-  },
-  openBadgeText: {
+  openText: {
     ...typography.caption,
+    fontWeight: '700',
     color: colors.warningText,
   },
   txDate: {
