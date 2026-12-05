@@ -30,8 +30,6 @@ export interface FilterDropdownProps {
   options: FilterDropdownOption[];
   selectedKey: string;
   onSelect: (key: string) => void;
-  modalTitle: string;
-  modalSubtitle?: string;
   accessibilityLabel: string;
   /** Tandai pemicu dengan warna brand saat filter non-default sedang aktif. */
   active?: boolean;

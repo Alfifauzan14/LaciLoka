@@ -333,8 +333,6 @@ export default function ReportScreen(): React.JSX.Element {
               }
               setPeriod(next);
             }}
-            modalTitle="Pilih Periode Laporan"
-            modalSubtitle="Rentang tanggal laporan omzet, laba, dan analitik."
             accessibilityLabel={`Periode laporan, saat ini ${PERIOD_LABELS[period]}`}
             testID="report-period-dropdown"
             optionTestIDPrefix="report-period"

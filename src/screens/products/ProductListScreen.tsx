@@ -328,8 +328,6 @@ export default function ProductListScreen(): React.JSX.Element {
             options={filterOptions}
             selectedKey={filterKey}
             onSelect={handleSelectFilter}
-            modalTitle="Filter Kategori"
-            modalSubtitle="Pilih kategori atau tampilkan hanya produk stok menipis."
             accessibilityLabel={`Filter kategori, saat ini ${activeCategoryName}`}
             testID="product-filter-dropdown"
             optionTestIDPrefix="product-filter-option"

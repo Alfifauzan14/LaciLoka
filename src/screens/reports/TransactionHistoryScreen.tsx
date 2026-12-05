@@ -170,8 +170,6 @@ export default function TransactionHistoryScreen(): React.JSX.Element {
             options={filterOptions}
             selectedKey={statusFilter}
             onSelect={(key) => setStatusFilter(key as TransactionStatus | 'ALL')}
-            modalTitle="Filter Status Nota"
-            modalSubtitle="Tampilkan nota lunas, belum lunas, atau yang sudah dibatalkan."
             accessibilityLabel={`Filter status nota, saat ini ${activeFilterLabel}`}
             testID="history-filter-dropdown"
             optionTestIDPrefix="history-filter-option"
