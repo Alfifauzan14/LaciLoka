@@ -5,6 +5,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -21,7 +22,6 @@ import { ProductGrid } from '../../components/cashier/ProductGrid';
 import { SuccessModal } from '../../components/cashier/SuccessModal';
 import { VariantModal } from '../../components/cashier/VariantModal';
 import { WeightNumpadModal } from '../../components/cashier/WeightNumpadModal';
-import { FilterDropdown, type FilterDropdownOption } from '../../components/common';
 import {
   colors,
   radius,
@@ -272,23 +272,6 @@ export const CashierScreen: React.FC = () => {
         (c.phone ?? '').toLowerCase().includes(q)
     );
   }, [customers, customerSearch]);
-
-  const activeCategoryName = useMemo(() => {
-    if (selectedCategoryId === null) return 'Semua Kategori';
-    return categories.find((c) => c.id === selectedCategoryId)?.name ?? 'Semua Kategori';
-  }, [categories, selectedCategoryId]);
-
-  const categoryFilterOptions = useMemo<FilterDropdownOption[]>(
-    () => [
-      { key: 'all', label: 'Semua Kategori', icon: 'apps-outline' },
-      ...categories.map((cat) => ({
-        key: `category-${cat.id}`,
-        label: cat.name,
-        icon: 'pricetag-outline' as const,
-      })),
-    ],
-    [categories]
-  );
 
   const showTemporaryNotice = useCallback((msg: string) => {
     setScanNotice(msg);
@@ -668,7 +651,7 @@ export const CashierScreen: React.FC = () => {
                   isSearchFocusedRef.current = false;
                   focusHidInput();
                 }}
-                placeholder="Cari produk / barcode..."
+                placeholder="Cari nama produk atau barcode..."
                 placeholderTextColor={colors.textSecondary}
                 style={styles.searchInput}
                 returnKeyType="search"
@@ -705,26 +688,63 @@ export const CashierScreen: React.FC = () => {
                 color={colors.primary}
               />
             </Pressable>
-
-            <FilterDropdown
-              label={activeCategoryName}
-              icon="funnel-outline"
-              active={selectedCategoryId !== null}
-              options={categoryFilterOptions}
-              selectedKey={
-                selectedCategoryId === null ? 'all' : `category-${selectedCategoryId}`
-              }
-              onSelect={(key) => {
-                setSelectedCategoryId(key === 'all' ? null : Number(key.replace('category-', '')));
-              }}
-              modalTitle="Filter Kategori Produk"
-              modalSubtitle="Pilih kategori untuk mempersempit daftar produk di kasir."
-              accessibilityLabel={`Filter kategori kasir, saat ini ${activeCategoryName}`}
-              testID="cashier-filter-dropdown"
-              optionTestIDPrefix="cashier-filter-option"
-              style={styles.categoryDropdown}
-            />
           </View>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.categoryScroll}
+            contentContainerStyle={styles.categoryRow}
+            testID="cashier-category-bar"
+          >
+            <Pressable
+              onPress={() => setSelectedCategoryId(null)}
+              testID="cashier-category-all"
+              accessibilityRole="button"
+              accessibilityState={{ selected: selectedCategoryId === null }}
+              style={({ pressed }) => [
+                styles.categoryChip,
+                selectedCategoryId === null && styles.categoryChipActive,
+                pressed && styles.categoryChipPressed,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.categoryChipText,
+                  selectedCategoryId === null && styles.categoryChipTextActive,
+                ]}
+              >
+                Semua
+              </Text>
+            </Pressable>
+
+            {categories.map((cat) => {
+              const selected = selectedCategoryId === cat.id;
+              return (
+                <Pressable
+                  key={cat.id}
+                  onPress={() => setSelectedCategoryId(cat.id)}
+                  testID={`cashier-category-${cat.id}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  style={({ pressed }) => [
+                    styles.categoryChip,
+                    selected && styles.categoryChipActive,
+                    pressed && styles.categoryChipPressed,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.categoryChipText,
+                      selected && styles.categoryChipTextActive,
+                    ]}
+                  >
+                    {cat.name}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
 
           {scanNotice ? (
             <View style={styles.noticeBanner}>
@@ -1081,10 +1101,40 @@ const styles = StyleSheet.create({
     ...typography.caption,
     color: colors.primaryDark,
   },
-  categoryDropdown: {
+  categoryScroll: {
+    flexGrow: 0,
     flexShrink: 0,
-    width: 144,
-    minWidth: 0,
+  },
+  categoryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingVertical: 2,
+  },
+  categoryChip: {
+    minHeight: 40,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  categoryChipActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  categoryChipPressed: {
+    opacity: 0.85,
+  },
+  categoryChipText: {
+    ...typography.bodyBold,
+    fontSize: 14,
+    color: colors.textPrimary,
+  },
+  categoryChipTextActive: {
+    color: colors.card,
   },
   gridWrap: {
     flex: 1,

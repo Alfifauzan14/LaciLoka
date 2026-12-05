@@ -250,22 +250,15 @@ test.describe('LaciLoka POS Offline - Full E2E Suite (v1.2)', () => {
     await page.getByRole('button', { name: 'Tutup pemindai barcode' }).click();
     await expect(page.getByText('Scan Barcode Produk')).toHaveCount(0);
 
-    // Filter kategori kasir menempel di ujung kotak pencarian (ikon ringkas)
-    const cashierFilter = page.getByTestId('cashier-filter-dropdown');
-    await expect(cashierFilter).toBeVisible();
-    await expect(cashierFilter).toHaveAttribute('aria-label', /Filter kategori kasir/);
-    await cashierFilter.click();
-    await expect(page.getByTestId('cashier-filter-dropdown-menu')).toBeVisible({ timeout: 5_000 });
-    await page.getByTestId('cashier-filter-dropdown-menu').getByText('Kopi & Teh', { exact: true }).click();
-    await expect(page.getByTestId('cashier-filter-dropdown-menu')).toHaveCount(0, { timeout: 5_000 });
-    await expect(cashierFilter).toHaveAttribute('aria-label', /Kopi & Teh/);
+    // Filter kategori kasir langsung tampil sebagai baris tombol kategori (bukan dropdown)
+    const cashierCategoryBar = page.getByTestId('cashier-category-bar');
+    await expect(cashierCategoryBar).toBeVisible();
+    await cashierCategoryBar.getByRole('button', { name: 'Kopi & Teh', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Tambah Kopi Susu' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Tambah Bakso' })).toHaveCount(0);
     await checkNoHorizontalOverflow(page);
     // Kembalikan ke semua kategori agar alur transaksi di bawah tetap lengkap
-    await cashierFilter.click();
-    await page.getByTestId('cashier-filter-dropdown-menu').getByText('Semua Kategori', { exact: true }).click();
-    await expect(cashierFilter).toHaveAttribute('aria-label', /Semua Kategori/);
+    await page.getByTestId('cashier-category-all').click();
     await expect(page.getByRole('button', { name: 'Tambah Bakso' })).toBeVisible();
 
     // Add standard + variant + weight items
