@@ -467,8 +467,9 @@ test.describe('LaciLoka POS Offline - Full E2E Suite (v1.2)', () => {
     await expect(page.getByTestId('change-pin-btn')).toHaveCount(0, { timeout: 10_000 });
     await dismissToastIfVisible(page);
 
-    // Direct Active License Status
-    await expect(page.getByText('AKTIF PERMANEN', { exact: true })).toBeVisible({ timeout: 10_000 });
+    // License activation UI is completely removed (buyers use app immediately)
+    await expect(page.getByText('Status Lisensi')).toHaveCount(0);
+    await expect(page.getByText('AKTIF PERMANEN', { exact: true })).toHaveCount(0);
     await checkNoHorizontalOverflow(page);
 
     // 3. Satuan Lengkap OFF -> hanya satuan inti, ON -> semua 36 satuan

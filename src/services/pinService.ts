@@ -1,6 +1,6 @@
 import * as Crypto from 'expo-crypto';
 import { PIN_LENGTH } from '../constants/config';
-import { sha256HexSync } from './licenseService';
+import { sha256HexSync } from '../utils/sha256';
 
 const PIN_DOMAIN_SALT_V2 = 'LACILOKA_PIN_V2:';
 const LEGACY_PIN_DOMAIN_SALT = 'laciloka-pin:';

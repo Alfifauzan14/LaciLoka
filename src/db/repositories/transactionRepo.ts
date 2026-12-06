@@ -1,4 +1,4 @@
-import { DEFAULT_FEATURE_FLAGS, RECEIPT_PREFIX, TRIAL_TX_LIMIT } from '../../constants/config';
+import { DEFAULT_FEATURE_FLAGS, RECEIPT_PREFIX } from '../../constants/config';
 import type {
   CreateTransactionInput,
   PaymentMethod,
@@ -28,13 +28,6 @@ export interface SettleOpenTransactionInput {
   change_amount: number;
 }
 
-export interface TrialLimitStatus {
-  isTrial: boolean;
-  usedCount: number;
-  limit: number;
-  limitReached: boolean;
-}
-
 function roundStockQty(qty: number): number {
   if (!Number.isFinite(qty)) return 0;
   return Math.round(qty * 1000) / 1000;
@@ -55,21 +48,6 @@ function resolveGlobalTrackStock(explicitFlag?: boolean): boolean {
   } catch {
     return DEFAULT_FEATURE_FLAGS.trackStock;
   }
-}
-
-export function getTrialLimitStatus(): TrialLimitStatus {
-  const db = getDb();
-  const settingsRow = db.getFirstSync<{ license_status: string | null }>(
-    'SELECT license_status FROM store_settings WHERE id = 1'
-  );
-  const isTrial = (settingsRow?.license_status ?? 'ACTIVE') === 'TRIAL';
-  const usedCount = getTransactionCount();
-  return {
-    isTrial,
-    usedCount,
-    limit: TRIAL_TX_LIMIT,
-    limitReached: isTrial && usedCount >= TRIAL_TX_LIMIT,
-  };
 }
 
 export function generateReceiptNo(): string {
@@ -119,20 +97,6 @@ export function createTransaction(
   let newTxId = 0;
 
   db.withTransactionSync(() => {
-    const settingsRow = db.getFirstSync<{ license_status: string | null }>(
-      'SELECT license_status FROM store_settings WHERE id = 1'
-    );
-    if ((settingsRow?.license_status ?? 'ACTIVE') === 'TRIAL') {
-      const countRow = db.getFirstSync<{ cnt: number }>(
-        "SELECT COUNT(*) AS cnt FROM transactions WHERE status != 'VOID'"
-      );
-      if ((countRow?.cnt ?? 0) >= TRIAL_TX_LIMIT) {
-        throw new Error(
-          'Batas 10 transaksi trial telah tercapai. Aktifkan lisensi di Pengaturan untuk melanjutkan.'
-        );
-      }
-    }
-
     const receiptNo = generateReceiptNo();
     const subtotal = Math.round(input.subtotal);
     const totalCost = Math.round(input.total_cost);

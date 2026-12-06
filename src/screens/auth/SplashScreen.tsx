@@ -7,9 +7,7 @@ import { Button } from '../../components/common';
 import { APP_NAME, APP_TAGLINE } from '../../constants/config';
 import { colors, fontFamilies, radius, spacing, typography } from '../../constants/theme';
 import { initDatabase } from '../../db/migrations';
-import { getTransactionCount } from '../../db/repositories/transactionRepo';
 import type { RootStackParamList } from '../../navigation/RootNavigator';
-import { getOrCreateDeviceId, isTrialExpired } from '../../services/licenseService';
 import { useSettingsStore } from '../../store/useSettingsStore';
 import { lockToPortrait } from '../../utils/orientation';
 
@@ -204,16 +202,11 @@ export function SplashScreen({ navigation }: Props) {
       const startTime = Date.now();
 
       initDatabase();
-      getOrCreateDeviceId();
       loadSettings();
 
       const settings = useSettingsStore.getState().settings;
-      const txCount = getTransactionCount();
-      const trialExpired = settings ? isTrialExpired(settings, txCount) : false;
-
-      const targetRoute: 'LicenseActivation' | 'PinLock' | 'MainTabs' = trialExpired
-        ? 'LicenseActivation'
-        : settings && settings.pin_enabled === 1 && settings.pin_hash
+      const targetRoute: 'PinLock' | 'MainTabs' =
+        settings && settings.pin_enabled === 1 && settings.pin_hash
           ? 'PinLock'
           : 'MainTabs';
 

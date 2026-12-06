@@ -30,7 +30,6 @@ android/app/.cxx/
 *.mobileprovision
 *.apk
 *.aab
-tools/license-private.key
 
 # Private Backups, Internal Docs, Database & Marketing Deliverables
 backup/

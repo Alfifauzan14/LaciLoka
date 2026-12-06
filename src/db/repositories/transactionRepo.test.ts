@@ -160,8 +160,7 @@ describe('transactionRepo money and stock invariants', () => {
     expect(getProductById(product.id)?.stock_qty).toBe(3);
   });
 
-  it('blocks the 11th non-void transaction in TRIAL mode', () => {
-    getDb().runSync("UPDATE store_settings SET license_status = 'TRIAL' WHERE id = 1");
+  it('allows unlimited transactions without any trial cap', () => {
     const product = createProduct(
       baseProduct({
         name: 'Teh Botol',
@@ -194,10 +193,10 @@ describe('transactionRepo money and stock invariants', () => {
         ],
       });
 
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 12; i++) {
       createTransaction(makeInput(), true);
     }
 
-    expect(() => createTransaction(makeInput(), true)).toThrow(/Batas 10 transaksi trial/);
+    expect(getProductById(product.id)?.stock_qty).toBe(38);
   });
 });

@@ -2,7 +2,6 @@ export const APP_NAME = 'LaciLoka';
 export const APP_TAGLINE = 'Kasir Rapi, Laba Pasti, 100% Offline.';
 export const ANDROID_PACKAGE = 'com.laciloka.pos';
 
-export const TRIAL_TX_LIMIT = 10;
 export const DB_NAME = 'laciloka.db';
 export const SCHEMA_VERSION = 2;
 

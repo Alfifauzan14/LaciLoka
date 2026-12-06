@@ -16,15 +16,13 @@ import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, Card, Input } from '../../components/common';
 import { SettingsPinModals } from '../../components/settings/SettingsPinModals';
-import { PIN_LENGTH, TRIAL_TX_LIMIT } from '../../constants/config';
+import { PIN_LENGTH } from '../../constants/config';
 import {
   colors,
   radius,
   spacing,
-  tabularNumsStyle,
   typography,
 } from '../../constants/theme';
-import { getTransactionCount } from '../../db/repositories/transactionRepo';
 import {
   generateRecoveryCode,
   hashPin,
@@ -89,8 +87,6 @@ export default function SettingsScreen(): React.JSX.Element {
   const [ppnError, setPpnError] = useState<string | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
 
-  const [txCount, setTxCount] = useState(0);
-
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [pinModalMode, setPinModalMode] = useState<PinModalMode>('enable');
   const [currentPinInput, setCurrentPinInput] = useState('');
@@ -109,8 +105,6 @@ export default function SettingsScreen(): React.JSX.Element {
     useCallback(() => {
       void (async () => {
         loadSettings();
-        const cnt = getTransactionCount();
-        setTxCount(cnt);
       })();
     }, [loadSettings])
   );
@@ -375,7 +369,6 @@ export default function SettingsScreen(): React.JSX.Element {
     }
   };
 
-  const isLicensed = settings?.license_status === 'ACTIVE';
   const headerStoreName = settings?.store_name?.trim() || 'Toko LaciLoka';
 
   const pinModalTitle =
@@ -401,7 +394,7 @@ export default function SettingsScreen(): React.JSX.Element {
       <View style={styles.header} testID="screen-header">
         <Text style={styles.screenTitle}>Pengaturan</Text>
         <Text style={styles.screenSubtitle} numberOfLines={1}>
-          {headerStoreName} • {isLicensed ? 'Lisensi Aktif' : 'Mode Trial'}
+          {headerStoreName}
         </Text>
       </View>
 
@@ -723,47 +716,6 @@ export default function SettingsScreen(): React.JSX.Element {
                 thumbColor={colors.card}
               />
             </View>
-          </Card>
-
-          <Card style={styles.card}>
-            <View style={styles.licenseHeader}>
-              <View style={styles.flex1}>
-                <Text style={styles.sectionTitle}>Status Lisensi</Text>
-                <Text style={styles.licenseSub}>
-                  Device ID: {settings?.device_id || '-'}
-                </Text>
-              </View>
-              <View
-                style={[
-                  styles.licenseBadge,
-                  isLicensed ? styles.licenseActive : styles.licenseTrial,
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.licenseBadgeText,
-                    { color: isLicensed ? colors.successText : colors.warningText },
-                  ]}
-                >
-                  {isLicensed ? 'AKTIF PERMANEN' : 'MODE TRIAL'}
-                </Text>
-              </View>
-            </View>
-
-            {!isLicensed && (
-              <>
-                <Text style={[styles.trialInfo, tabularNumsStyle]}>
-                  Transaksi trial terpakai: {txCount} dari {TRIAL_TX_LIMIT} transaksi gratis.
-                </Text>
-                <Button
-                  title="Aktivasi Lisensi Sekarang"
-                  variant="accent"
-                  onPress={() =>
-                    navigation.navigate('LicenseActivation', { fromSettings: true })
-                  }
-                />
-              </>
-            )}
           </Card>
         </ScrollView>
       </KeyboardAvoidingView>

@@ -6,7 +6,6 @@ import {
 } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { colors } from '../constants/theme';
-import { LicenseActivationScreen } from '../screens/auth/LicenseActivationScreen';
 import { PinLockScreen } from '../screens/auth/PinLockScreen';
 import { SplashScreen } from '../screens/auth/SplashScreen';
 import { CashierScreen } from '../screens/cashier/CashierScreen';
@@ -23,7 +22,6 @@ import { MainTabNavigator } from './MainTabNavigator';
 
 export type RootStackParamList = {
   Splash: undefined;
-  LicenseActivation: { fromSettings?: boolean } | undefined;
   PinLock: { returnBack?: boolean } | undefined;
   MainTabs: undefined;
   Cashier: undefined;
@@ -38,7 +36,7 @@ export type RootStackParamList = {
 };
 
 const PIN_IDLE_RELOCK_MS = 15_000;
-const AUTH_EXEMPT_ROUTES = new Set<string>(['Splash', 'LicenseActivation', 'PinLock']);
+const AUTH_EXEMPT_ROUTES = new Set<string>(['Splash', 'PinLock']);
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
@@ -93,7 +91,6 @@ export function RootNavigator() {
         }}
       >
         <Stack.Screen name="Splash" component={SplashScreen} />
-        <Stack.Screen name="LicenseActivation" component={LicenseActivationScreen} />
         <Stack.Screen
           name="PinLock"
           component={PinLockScreen}

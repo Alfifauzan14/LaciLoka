@@ -13,12 +13,12 @@ LaciLoka adalah aplikasi kasir (Point of Sale) Android yang dirancang khusus unt
 - **Pembayaran Lengkap:** Mendukung pembayaran Tunai (dengan hitung kembalian otomatis), QRIS, dan Transfer Bank, plus opsi PPN.
 - **Cetak Struk Thermal & Kirim WhatsApp:** Cetak struk via printer thermal Bluetooth (58mm/80mm) lengkap dengan logo toko, atau kirim struk langsung ke WhatsApp pelanggan.
 - **Laporan Omzet, HPP & Laba Otomatis:** Pantau penjualan harian hingga bulanan, laba bersih otomatis dari selisih harga jual & modal (HPP), ekspor laporan ke CSV, serta backup & restore data lokal kapan saja.
-- **Keamanan & Fleksibilitas:** Dilengkapi verifikasi lisensi offline asimetris **Ed25519**, kunci PIN 6 angka + kode pemulihan 8 karakter offline, dan pengaturan fitur modular sesuai kebutuhan usaha (stok, pelanggan, satuan berat, hingga mode meja/simpan bill).
+- **Keamanan & Fleksibilitas:** Langsung pakai tanpa kode aktivasi atau batas trial, dilengkapi kunci PIN 6 angka + kode pemulihan 8 karakter offline, dan pengaturan fitur modular sesuai kebutuhan usaha (stok, pelanggan, satuan berat, hingga mode meja/simpan bill).
 
 ## Kualitas & Pengujian
 
 ```bash
 npm run typecheck   # Cek TypeScript strict (0 error)
 npm run lint        # Cek ESLint + React Hooks
-npm test            # Jalankan unit test Vitest (uang, stok, lisensi, impor Excel/CSV)
+npm test            # Jalankan unit test Vitest (uang, stok, PIN, impor Excel/CSV)
 ```

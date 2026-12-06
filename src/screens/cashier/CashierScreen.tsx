@@ -38,7 +38,6 @@ import {
 import {
   createTransaction,
   getOpenTransactions,
-  getTrialLimitStatus,
   settleOpenTransaction,
   voidTransaction,
   type TransactionWithItems,
@@ -173,25 +172,6 @@ export const CashierScreen: React.FC = () => {
       setIsLoading(false);
     }
   }, [setSelectedCustomer]);
-
-  const promptTrialLimitActivation = useCallback(
-    (message?: string) => {
-      const text =
-        message ||
-        'Batas 10 transaksi trial telah tercapai. Aktifkan lisensi di Pengaturan untuk melanjutkan.';
-      showConfirm({
-        title: 'Batas Transaksi Trial Tercapai',
-        message: text,
-        confirmText: 'Aktifkan Lisensi',
-        cancelText: 'Nanti',
-        onConfirm: () => {
-          lockToPortrait();
-          navigation.navigate('LicenseActivation', { fromSettings: true });
-        },
-      });
-    },
-    [navigation]
-  );
 
   const exitCashier = useCallback(() => {
     const currentItems = useCartStore.getState().items;
@@ -444,22 +424,12 @@ export const CashierScreen: React.FC = () => {
 
   const handleOpenCheckout = () => {
     if (items.length === 0) return;
-    const trialStatus = getTrialLimitStatus();
-    if (trialStatus.limitReached) {
-      promptTrialLimitActivation();
-      return;
-    }
     setSettlingBill(null);
     setPaymentVisible(true);
   };
 
   const handleSaveOpenBill = () => {
     if (items.length === 0 || !featureFlags.enableRestoMode) return;
-    const trialStatus = getTrialLimitStatus();
-    if (trialStatus.limitReached) {
-      promptTrialLimitActivation();
-      return;
-    }
 
     try {
       const currentTotals = getTotals(ppnEnabled, ppnRate);
@@ -507,11 +477,7 @@ export const CashierScreen: React.FC = () => {
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : 'Gagal menyimpan bill terbuka ke database.';
-      if (msg.toLowerCase().includes('trial')) {
-        promptTrialLimitActivation(msg);
-      } else {
-        showToast('error', 'Gagal Simpan Bill', msg);
-      }
+      showToast('error', 'Gagal Simpan Bill', msg);
     }
   };
 
@@ -612,12 +578,7 @@ export const CashierScreen: React.FC = () => {
     } catch (err) {
       const msg =
         err instanceof Error ? err.message : 'Gagal menyimpan transaksi ke database.';
-      if (msg.toLowerCase().includes('trial')) {
-        setPaymentVisible(false);
-        promptTrialLimitActivation(msg);
-      } else {
-        showToast('error', 'Transaksi Gagal', msg);
-      }
+      showToast('error', 'Transaksi Gagal', msg);
     } finally {
       setIsSubmittingTx(false);
     }
