@@ -9,7 +9,6 @@ import {
   StyleSheet,
   Switch,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -26,8 +25,8 @@ import {
   Button,
   Card,
   Input,
-  Modal,
 } from '../../components/common';
+import { ProductFormModals } from '../../components/products/ProductFormModals';
 import {
   colors,
   fontFamilies,
@@ -1384,132 +1383,28 @@ export default function ProductFormScreen(): React.JSX.Element {
           onBarcodeScanned={handleBarcodeScanned}
         />
 
-        <Modal
-          visible={unitPickerOpen}
-          onClose={() => {
+        <ProductFormModals
+          unitPickerOpen={unitPickerOpen}
+          unitSearch={unitSearch}
+          onChangeUnitSearch={setUnitSearch}
+          groupedUnits={groupedUnits}
+          unitType={unitType}
+          onSelectUnit={handleSelectUnit}
+          onCloseUnitPicker={() => {
             setUnitPickerOpen(false);
             setUnitSearch('');
           }}
-          title="Pilih Satuan Produk"
-          subtitle="Cari satuan eceran, grosir kemasan, apotek, atau timbang"
-          testID="unit-picker-modal"
-        >
-          <View style={styles.unitModalBody}>
-            <View style={styles.unitSearchWrap}>
-              <Ionicons name="search-outline" size={18} color={colors.textSecondary} />
-              <TextInput
-                value={unitSearch}
-                onChangeText={setUnitSearch}
-                placeholder="Cari renceng, dus, lusin, kodi, kg, strip..."
-                placeholderTextColor={colors.textSecondary}
-                accessibilityLabel="Cari satuan produk"
-                testID="unit-search-input"
-                style={styles.unitSearchInput}
-              />
-              {unitSearch.length > 0 ? (
-                <Pressable
-                  onPress={() => setUnitSearch('')}
-                  hitSlop={6}
-                  accessibilityRole="button"
-                  accessibilityLabel="Hapus pencarian satuan"
-                >
-                  <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
-                </Pressable>
-              ) : null}
-            </View>
-
-            <ScrollView
-              style={styles.unitPickerList}
-              contentContainerStyle={styles.unitPickerListContent}
-              keyboardShouldPersistTaps="handled"
-            >
-              {groupedUnits.length === 0 ? (
-                <Text style={styles.unitEmptyText}>
-                  Satuan &quot;{unitSearch.trim()}&quot; tidak ditemukan.
-                </Text>
-              ) : (
-                groupedUnits.map((section) => (
-                  <View key={section.group} style={styles.unitGroupSection}>
-                    <Text style={styles.unitGroupHeader}>{section.title}</Text>
-                    <View style={styles.unitGroupItems}>
-                      {section.items.map((unit) => {
-                        const active = unitType === unit.value;
-                        return (
-                          <Pressable
-                            key={unit.value}
-                            onPress={() => handleSelectUnit(unit)}
-                            accessibilityRole="button"
-                            accessibilityState={{ selected: active }}
-                            accessibilityLabel={unit.label}
-                            style={({ pressed }) => [
-                              styles.unitOptionRow,
-                              active && styles.unitOptionRowActive,
-                              pressed && styles.pressed,
-                            ]}
-                          >
-                            <View style={styles.flex1}>
-                              <Text
-                                style={[
-                                  styles.unitOptionTitle,
-                                  active && styles.unitOptionTitleActive,
-                                ]}
-                              >
-                                {unit.label}
-                              </Text>
-                              <Text style={styles.unitOptionHint} numberOfLines={2}>
-                                {unit.calcHint}
-                              </Text>
-                            </View>
-                            {active ? (
-                              <Ionicons
-                                name="checkmark-circle"
-                                size={20}
-                                color={colors.primary}
-                              />
-                            ) : null}
-                          </Pressable>
-                        );
-                      })}
-                    </View>
-                  </View>
-                ))
-              )}
-            </ScrollView>
-          </View>
-        </Modal>
-
-        <Modal
-          visible={categoryModalOpen}
-          onClose={() => setCategoryModalOpen(false)}
-          title="Tambah Kategori Baru"
-        >
-          <View style={styles.modalBody}>
-            <Input
-              label="Nama Kategori"
-              value={newCategoryName}
-              onChangeText={(val) => {
-                setNewCategoryName(val);
-                if (categoryError) setCategoryError(null);
-              }}
-              placeholder="Contoh: Minuman Dingin"
-              error={categoryError}
-            />
-            <View style={styles.modalActions}>
-              <Button
-                title="Batal"
-                variant="outline"
-                onPress={() => setCategoryModalOpen(false)}
-                style={styles.flex1}
-              />
-              <Button
-                title="Simpan"
-                onPress={handleCreateInlineCategory}
-                loading={savingCategory}
-                style={styles.flex1}
-              />
-            </View>
-          </View>
-        </Modal>
+          categoryModalOpen={categoryModalOpen}
+          newCategoryName={newCategoryName}
+          categoryError={categoryError}
+          savingCategory={savingCategory}
+          onChangeCategoryName={(val) => {
+            setNewCategoryName(val);
+            if (categoryError) setCategoryError(null);
+          }}
+          onCreateCategory={handleCreateInlineCategory}
+          onCloseCategoryModal={() => setCategoryModalOpen(false)}
+        />
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

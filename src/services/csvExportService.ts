@@ -96,7 +96,7 @@ export async function exportTransactionsCsv(
   }
 
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
+     
     const FileSystem = require('expo-file-system/legacy') as {
       documentDirectory: string | null;
       makeDirectoryAsync: (uri: string, opts?: { intermediates?: boolean }) => Promise<void>;
@@ -119,7 +119,7 @@ export async function exportTransactionsCsv(
     // Best-effort copy to Downloads/LaciLoka for devices that permit direct Downloads write
     let downloadsPath: string | null = null;
     try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
+       
       const RNFS = require('react-native-fs') as {
         DownloadDirectoryPath?: string;
         mkdir: (path: string) => Promise<void>;
@@ -137,7 +137,7 @@ export async function exportTransactionsCsv(
     }
 
     try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
+       
       const Sharing = require('expo-sharing') as {
         isAvailableAsync: () => Promise<boolean>;
         shareAsync: (uri: string, opts?: { mimeType?: string; dialogTitle?: string }) => Promise<void>;

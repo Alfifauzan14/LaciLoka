@@ -1,8 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BackHandler,
-  FlatList,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -15,8 +13,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { BarcodeScannerModal } from '../../components/cashier/BarcodeScannerModal';
+import { CashierContinuousScanner } from '../../components/cashier/CashierContinuousScanner';
 import { CartPanel } from '../../components/cashier/CartPanel';
+import { CustomerPickerModal } from '../../components/cashier/CustomerPickerModal';
+import { OpenBillsModal } from '../../components/cashier/OpenBillsModal';
 import { PaymentModal } from '../../components/cashier/PaymentModal';
 import { ProductGrid } from '../../components/cashier/ProductGrid';
 import { SuccessModal } from '../../components/cashier/SuccessModal';
@@ -26,8 +26,6 @@ import {
   colors,
   radius,
   spacing,
-  tabularNumsStyle,
-  touchTarget,
   typography,
 } from '../../constants/theme';
 import { formatUnitShort, isDecimalUnit } from '../../constants/units';
@@ -62,9 +60,7 @@ import {
   calculateChange,
   calculateItemCost,
   calculateItemSubtotal,
-  formatRupiah,
 } from '../../utils/currency';
-import { formatReceiptDateTime } from '../../utils/date';
 import { lockToLandscape, lockToPortrait } from '../../utils/orientation';
 
 export const CashierScreen: React.FC = () => {
@@ -107,7 +103,16 @@ export const CashierScreen: React.FC = () => {
   const hidInputRef = useRef<React.ComponentRef<typeof TextInput> | null>(null);
   const isSearchFocusedRef = useRef(false);
   const hidBufferRef = useRef('');
+  const hidFocusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [hidValue, setHidValue] = useState('');
+
+  useEffect(() => {
+    return () => {
+      if (hidFocusTimerRef.current) clearTimeout(hidFocusTimerRef.current);
+      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    };
+  }, []);
 
   const anyModalOpen =
     variantProduct !== null ||
@@ -121,7 +126,9 @@ export const CashierScreen: React.FC = () => {
   const focusHidInput = useCallback(() => {
     if (Platform.OS === 'web') return;
     if (isSearchFocusedRef.current) return;
-    setTimeout(() => {
+    if (hidFocusTimerRef.current) clearTimeout(hidFocusTimerRef.current);
+    hidFocusTimerRef.current = setTimeout(() => {
+      hidFocusTimerRef.current = null;
       if (!isSearchFocusedRef.current) {
         hidInputRef.current?.focus();
       }
@@ -165,7 +172,7 @@ export const CashierScreen: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [setSelectedCustomer]);
 
   const promptTrialLimitActivation = useCallback(
     (message?: string) => {
@@ -275,7 +282,9 @@ export const CashierScreen: React.FC = () => {
 
   const showTemporaryNotice = useCallback((msg: string) => {
     setScanNotice(msg);
-    setTimeout(() => {
+    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = setTimeout(() => {
+      noticeTimerRef.current = null;
       setScanNotice((current) => (current === msg ? null : current));
     }, 2500);
   }, []);
@@ -634,7 +643,16 @@ export const CashierScreen: React.FC = () => {
         ) : null}
 
         <View style={styles.leftPanel}>
-          <View style={styles.topBar}>
+          {scannerVisible ? (
+            <CashierContinuousScanner
+              products={products}
+              scanNotice={scanNotice}
+              onScanned={(code) => void handleBarcodeLookup(code)}
+              onClose={() => setScannerVisible(false)}
+            />
+          ) : (
+            <>
+              <View style={styles.topBar}>
             <View style={styles.searchBox}>
               <MaterialCommunityIcons
                 name="magnify"
@@ -765,6 +783,8 @@ export const CashierScreen: React.FC = () => {
               onRetry={() => void loadCatalog()}
             />
           </View>
+            </>
+          )}
         </View>
 
         <View style={styles.rightPanel}>
@@ -808,183 +828,29 @@ export const CashierScreen: React.FC = () => {
         onClose={() => setWeightProduct(null)}
       />
 
-      <BarcodeScannerModal
-        visible={scannerVisible}
-        onScanned={(code) => void handleBarcodeLookup(code)}
-        onClose={() => setScannerVisible(false)}
-      />
-
       {featureFlags.enableRestoMode ? (
-        <Modal
+        <OpenBillsModal
           visible={openBillsVisible}
-          transparent
-          animationType="fade"
-          supportedOrientations={['landscape', 'portrait']}
-          onRequestClose={() => setOpenBillsVisible(false)}
-        >
-          <View style={styles.modalBackdrop}>
-            <View style={styles.openBillsModalCard}>
-              <View style={styles.customerModalHeader}>
-                <Text style={styles.customerModalTitle}>
-                  Bill Terbuka ({openBills.length})
-                </Text>
-                <Pressable
-                  onPress={() => setOpenBillsVisible(false)}
-                  accessibilityRole="button"
-                  accessibilityLabel="Tutup daftar bill terbuka"
-                  style={styles.customerCloseBtn}
-                >
-                  <MaterialCommunityIcons name="close" size={22} color={colors.textPrimary} />
-                </Pressable>
-              </View>
-
-              <FlatList
-                data={openBills}
-                keyExtractor={(b) => String(b.id)}
-                style={styles.customerList}
-                showsVerticalScrollIndicator={false}
-                ListEmptyComponent={
-                  <Text style={styles.customerEmptyText}>
-                    Belum ada bill terbuka saat ini.
-                  </Text>
-                }
-                renderItem={({ item }) => (
-                  <View style={styles.openBillCard}>
-                    <View style={styles.openBillInfo}>
-                      <Text style={styles.openBillTitle} numberOfLines={1}>
-                        {item.table_no ? `Meja: ${item.table_no}` : item.receipt_no}
-                      </Text>
-                      <Text style={[styles.openBillMeta, tabularNumsStyle]} numberOfLines={1}>
-                        {item.receipt_no} | {formatReceiptDateTime(item.created_at)} |{' '}
-                        {item.items.length} item
-                      </Text>
-                      {item.customer_name ? (
-                        <Text style={styles.openBillMeta} numberOfLines={1}>
-                          Pelanggan: {item.customer_name}
-                        </Text>
-                      ) : null}
-                      <Text style={[styles.openBillTotal, tabularNumsStyle]}>
-                        {formatRupiah(item.total_amount)}
-                      </Text>
-                    </View>
-
-                    <View style={styles.openBillActions}>
-                      <Pressable
-                        onPress={() => handleVoidOpenBill(item)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Void bill ${item.table_no || item.receipt_no}`}
-                        style={({ pressed }) => [
-                          styles.openBillVoidBtn,
-                          pressed && styles.scanBtnPressed,
-                        ]}
-                      >
-                        <Text style={styles.openBillVoidText}>Void</Text>
-                      </Pressable>
-
-                      <Pressable
-                        onPress={() => {
-                          setSettlingBill(item);
-                          setOpenBillsVisible(false);
-                          setPaymentVisible(true);
-                        }}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Bayar bill ${item.table_no || item.receipt_no}`}
-                        style={({ pressed }) => [
-                          styles.openBillPayBtn,
-                          pressed && styles.scanBtnPressed,
-                        ]}
-                      >
-                        <Text style={styles.openBillPayText}>Bayar</Text>
-                      </Pressable>
-                    </View>
-                  </View>
-                )}
-              />
-            </View>
-          </View>
-        </Modal>
+          openBills={openBills}
+          onClose={() => setOpenBillsVisible(false)}
+          onVoidBill={handleVoidOpenBill}
+          onPayBill={(item) => {
+            setSettlingBill(item);
+            setOpenBillsVisible(false);
+            setPaymentVisible(true);
+          }}
+        />
       ) : null}
 
-      <Modal
+      <CustomerPickerModal
         visible={customerPickerVisible}
-        transparent
-        animationType="fade"
-        supportedOrientations={['landscape', 'portrait']}
-        onRequestClose={() => setCustomerPickerVisible(false)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.customerModalCard}>
-            <View style={styles.customerModalHeader}>
-              <Text style={styles.customerModalTitle}>Pilih Pelanggan</Text>
-              <Pressable
-                onPress={() => setCustomerPickerVisible(false)}
-                accessibilityRole="button"
-                accessibilityLabel="Tutup pilih pelanggan"
-                style={styles.customerCloseBtn}
-              >
-                <MaterialCommunityIcons name="close" size={22} color={colors.textPrimary} />
-              </Pressable>
-            </View>
-
-            <TextInput
-              value={customerSearch}
-              onChangeText={setCustomerSearch}
-              placeholder="Cari nama atau nomor WA pelanggan..."
-              placeholderTextColor={colors.textSecondary}
-              style={styles.customerSearchInput}
-            />
-
-            <Pressable
-              onPress={() => {
-                setSelectedCustomer(null);
-                setCustomerPickerVisible(false);
-              }}
-              accessibilityRole="button"
-              accessibilityState={{ selected: selectedCustomer === null }}
-              style={[
-                styles.customerOption,
-                selectedCustomer === null && styles.customerOptionActive,
-              ]}
-            >
-              <Text style={styles.customerOptionName}>Pelanggan Umum (Tanpa Nama)</Text>
-            </Pressable>
-
-            <FlatList
-              data={filteredCustomers}
-              keyExtractor={(c) => String(c.id)}
-              style={styles.customerList}
-              showsVerticalScrollIndicator={false}
-              ListEmptyComponent={
-                <Text style={styles.customerEmptyText}>
-                  Belum ada data pelanggan tersimpan.
-                </Text>
-              }
-              renderItem={({ item }) => {
-                const isSelected = selectedCustomer?.id === item.id;
-                return (
-                  <Pressable
-                    onPress={() => {
-                      setSelectedCustomer(item);
-                      setCustomerPickerVisible(false);
-                    }}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isSelected }}
-                    style={[
-                      styles.customerOption,
-                      isSelected && styles.customerOptionActive,
-                    ]}
-                  >
-                    <Text style={styles.customerOptionName}>{item.name}</Text>
-                    {item.phone ? (
-                      <Text style={styles.customerOptionPhone}>{item.phone}</Text>
-                    ) : null}
-                  </Pressable>
-                );
-              }}
-            />
-          </View>
-        </View>
-      </Modal>
+        customers={filteredCustomers}
+        selectedCustomer={selectedCustomer}
+        searchQuery={customerSearch}
+        onChangeSearch={setCustomerSearch}
+        onSelectCustomer={setSelectedCustomer}
+        onClose={() => setCustomerPickerVisible(false)}
+      />
 
       <PaymentModal
         visible={paymentVisible}
@@ -1138,155 +1004,5 @@ const styles = StyleSheet.create({
   },
   gridWrap: {
     flex: 1,
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: colors.overlay,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.md,
-  },
-  customerModalCard: {
-    width: '100%',
-    maxWidth: 460,
-    maxHeight: '92%',
-    backgroundColor: colors.card,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    gap: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  openBillsModalCard: {
-    width: '100%',
-    maxWidth: 560,
-    maxHeight: '92%',
-    backgroundColor: colors.card,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
-    gap: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  customerModalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  customerModalTitle: {
-    ...typography.h2,
-    color: colors.textPrimary,
-  },
-  customerCloseBtn: {
-    minWidth: touchTarget.minWidth,
-    minHeight: touchTarget.minHeight,
-    borderRadius: radius.md,
-    backgroundColor: colors.canvas,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  customerSearchInput: {
-    minHeight: touchTarget.minHeight,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.canvas,
-    paddingHorizontal: spacing.md,
-    ...typography.body,
-    color: colors.textPrimary,
-  },
-  customerList: {
-    maxHeight: 240,
-  },
-  customerOption: {
-    minHeight: touchTarget.minHeight,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.canvas,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    justifyContent: 'center',
-    marginBottom: spacing.xs,
-  },
-  customerOptionActive: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primarySoft,
-  },
-  customerOptionName: {
-    ...typography.bodyBold,
-    color: colors.textPrimary,
-  },
-  customerOptionPhone: {
-    ...typography.caption,
-    color: colors.textSecondary,
-  },
-  customerEmptyText: {
-    ...typography.body,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    paddingVertical: spacing.lg,
-  },
-  openBillCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.canvas,
-    padding: spacing.md,
-    marginBottom: spacing.xs,
-  },
-  openBillInfo: {
-    flex: 1,
-    gap: 2,
-  },
-  openBillTitle: {
-    ...typography.bodyBold,
-    color: colors.textPrimary,
-  },
-  openBillMeta: {
-    ...typography.caption,
-    color: colors.textSecondary,
-  },
-  openBillTotal: {
-    ...typography.h2,
-    color: colors.primary,
-    marginTop: 2,
-  },
-  openBillActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
-  openBillVoidBtn: {
-    minWidth: touchTarget.minWidth,
-    minHeight: touchTarget.minHeight,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.dangerBorder,
-    backgroundColor: colors.dangerSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  openBillVoidText: {
-    ...typography.bodyBold,
-    color: colors.dangerText,
-  },
-  openBillPayBtn: {
-    minWidth: 68,
-    minHeight: touchTarget.minHeight,
-    paddingHorizontal: spacing.md,
-    borderRadius: radius.md,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  openBillPayText: {
-    ...typography.bodyBold,
-    color: colors.card,
   },
 });

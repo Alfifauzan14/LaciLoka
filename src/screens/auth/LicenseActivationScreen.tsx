@@ -355,7 +355,7 @@ export function LicenseActivationScreen({ navigation, route }: Props) {
           <Card style={styles.formCard}>
             <Input
               label="Kode Aktivasi"
-              placeholder="Contoh: A1B2-C3D4-E5F6"
+              placeholder="Tempel kode aktivasi (LL2-...)"
               value={activationCode}
               onChangeText={(text) => {
                 setActivationCode(text.toUpperCase().replace(/[^A-Z0-9-]/g, ''));

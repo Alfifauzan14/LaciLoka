@@ -14,7 +14,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation, type NavigationProp } from '@react-navigation/native';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
-import { Button, Card, Input, Modal } from '../../components/common';
+import { Button, Card, Input } from '../../components/common';
+import { SettingsPinModals } from '../../components/settings/SettingsPinModals';
 import { PIN_LENGTH, TRIAL_TX_LIMIT } from '../../constants/config';
 import {
   colors,
@@ -53,7 +54,7 @@ async function persistStoreLogo(pickedUri: string): Promise<string> {
   if (Platform.OS === 'web') {
     return pickedUri;
   }
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
+   
   const FileSystem = require('expo-file-system/legacy') as NativeFileSystemLegacy;
   const docDir = FileSystem.documentDirectory;
   if (!docDir) {
@@ -767,141 +768,42 @@ export default function SettingsScreen(): React.JSX.Element {
         </ScrollView>
       </KeyboardAvoidingView>
 
-      <Modal
-        visible={pinModalOpen}
-        onClose={() => {
+      <SettingsPinModals
+        pinModalOpen={pinModalOpen}
+        pinModalMode={pinModalMode}
+        pinModalTitle={pinModalTitle}
+        pinSubmitLabel={pinSubmitLabel}
+        pinLength={PIN_LENGTH}
+        currentPinInput={currentPinInput}
+        onChangeCurrentPin={(val) => {
+          setCurrentPinInput(val);
+          if (pinError) setPinError(null);
+        }}
+        pinInput={pinInput}
+        onChangePin={(val) => {
+          setPinInput(val);
+          if (pinError) setPinError(null);
+        }}
+        pinConfirm={pinConfirm}
+        onChangePinConfirm={(val) => {
+          setPinConfirm(val);
+          if (pinError) setPinError(null);
+        }}
+        pinError={pinError}
+        savingPin={savingPin}
+        onClosePinModal={() => {
           setPinError(null);
           setPinModalOpen(false);
         }}
-        title={pinModalTitle}
-        testID="pin-settings-modal"
-      >
-        <View style={styles.modalBody}>
-          {pinModalMode === 'regenerate_recovery' ? (
-            <Text style={styles.modalHint}>
-              Masukkan PIN 6 angka saat ini untuk membuat Kode Pemulihan 8 karakter baru.
-              Kode Pemulihan lama tidak akan berlaku lagi.
-            </Text>
-          ) : null}
-
-          {(pinModalMode === 'disable' ||
-            pinModalMode === 'change' ||
-            pinModalMode === 'regenerate_recovery') && (
-            <Input
-              label="PIN Saat Ini (6 Angka)"
-              value={currentPinInput}
-              onChangeText={(text) => {
-                setCurrentPinInput(sanitizePinInput(text, PIN_LENGTH));
-                if (pinError) setPinError(null);
-              }}
-              keyboardType="numeric"
-              secureTextEntry
-              maxLength={PIN_LENGTH}
-              placeholder="Masukkan 6 angka PIN saat ini"
-              testID="settings-current-pin-input"
-            />
-          )}
-
-          {(pinModalMode === 'enable' || pinModalMode === 'change') && (
-            <>
-              <Input
-                label="PIN Baru (6 Angka)"
-                value={pinInput}
-                onChangeText={(text) => {
-                  setPinInput(sanitizePinInput(text, PIN_LENGTH));
-                  if (pinError) setPinError(null);
-                }}
-                keyboardType="numeric"
-                secureTextEntry
-                maxLength={PIN_LENGTH}
-                placeholder="Contoh: 123456"
-                testID="settings-new-pin-input"
-              />
-              <Input
-                label="Konfirmasi PIN Baru (6 Angka)"
-                value={pinConfirm}
-                onChangeText={(text) => {
-                  setPinConfirm(sanitizePinInput(text, PIN_LENGTH));
-                  if (pinError) setPinError(null);
-                }}
-                keyboardType="numeric"
-                secureTextEntry
-                maxLength={PIN_LENGTH}
-                placeholder="Ketik ulang 6 angka PIN baru"
-                testID="settings-confirm-pin-input"
-              />
-            </>
-          )}
-
-          {pinError ? (
-            <View style={styles.inlineErrorBox}>
-              <Text style={styles.inlineErrorText}>{pinError}</Text>
-            </View>
-          ) : null}
-
-          <View style={styles.modalActions}>
-            <Button
-              title="Batal"
-              variant="outline"
-              onPress={() => {
-                setPinError(null);
-                setPinModalOpen(false);
-              }}
-              style={styles.flex1}
-            />
-            <Button
-              title={pinSubmitLabel}
-              variant={pinModalMode === 'disable' ? 'danger' : 'primary'}
-              onPress={() => void handleConfirmPin()}
-              loading={savingPin}
-              style={styles.flex1}
-              testID="settings-pin-submit-btn"
-            />
-          </View>
-        </View>
-      </Modal>
-
-      <Modal
-        visible={recoveryModalOpen}
-        onClose={() => undefined}
-        title="Kode Pemulihan PIN"
-        showCloseButton={false}
-        closeOnBackdropPress={false}
-        testID="recovery-code-modal"
-      >
-        <View style={styles.modalBody}>
-          <View style={styles.recoveryWarnBox}>
-            <Ionicons name="key-outline" size={20} color={colors.warningText} />
-            <Text style={styles.recoveryWarnText}>
-              {recoveryModalContext === 'regenerate'
-                ? 'Kode Pemulihan baru berhasil dibuat dan kode lama sudah tidak berlaku. Catat kode ini di tempat aman.'
-                : 'Catat kode ini di tempat aman. Kode ini satu-satunya cara mereset PIN secara offline jika Anda lupa.'}
-            </Text>
-          </View>
-
-          <View style={styles.recoveryCodeCard}>
-            <Text style={styles.recoveryCodeCaption}>KODE PEMULIHAN 8 KARAKTER</Text>
-            <Text
-              style={[styles.recoveryCodeText, tabularNumsStyle]}
-              selectable
-              testID="generated-recovery-code"
-            >
-              {generatedRecoveryCode}
-            </Text>
-          </View>
-
-          <Button
-            title="Saya Sudah Mencatat"
-            variant="primary"
-            onPress={() => {
-              setRecoveryModalOpen(false);
-              setGeneratedRecoveryCode('');
-            }}
-            fullWidth
-            testID="ack-recovery-code-btn"
-          />
-        </View>
-      </Modal>
+        onConfirmPin={() => void handleConfirmPin()}
+        recoveryModalOpen={recoveryModalOpen}
+        recoveryModalContext={recoveryModalContext}
+        generatedRecoveryCode={generatedRecoveryCode}
+        onAcknowledgeRecovery={() => {
+          setRecoveryModalOpen(false);
+          setGeneratedRecoveryCode('');
+        }}
+      />
     </SafeAreaView>
   );
 }

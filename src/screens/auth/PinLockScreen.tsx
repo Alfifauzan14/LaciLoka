@@ -12,7 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
-import { Button, Input, Modal } from '../../components/common';
+import { PinRecoveryModal } from '../../components/auth/PinRecoveryModal';
 import {
   PIN_LENGTH,
   PIN_LOCKOUT_MS,
@@ -38,7 +38,7 @@ import {
 } from '../../services/pinService';
 import { showToast } from '../../store/useFeedbackStore';
 import { useSettingsStore } from '../../store/useSettingsStore';
-import { sanitizePinInput, sanitizeRecoveryCodeInput } from '../../utils/inputSanitizer';
+import { sanitizePinInput } from '../../utils/inputSanitizer';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'PinLock'>;
 type RecoveryStep = 'verify' | 'reset' | 'done';
@@ -497,175 +497,37 @@ export function PinLockScreen({ navigation, route }: Props) {
         </View>
       </ScrollView>
 
-      <Modal
+      <PinRecoveryModal
         visible={recoveryModalOpen}
-        onClose={closeRecoveryModal}
+        step={recoveryStep}
         title={recoveryModalTitle}
-        showCloseButton={recoveryStep !== 'done'}
-        closeOnBackdropPress={recoveryStep !== 'done'}
-        testID="pin-recovery-modal"
-      >
-        {recoveryStep === 'verify' ? (
-          <View style={styles.modalBody}>
-            {!hasRecoveryHash ? (
-              <>
-                <View style={styles.warningBox}>
-                  <Ionicons name="alert-circle-outline" size={20} color={colors.warningText} />
-                  <Text style={styles.warningText}>
-                    Kode Pemulihan belum pernah dikonfigurasi untuk PIN lama ini. Reset PIN
-                    offline hanya tersedia untuk PIN yang sudah memiliki Kode Pemulihan 8
-                    karakter dari menu Pengaturan.
-                  </Text>
-                </View>
-                <Button
-                  title="Tutup"
-                  variant="outline"
-                  onPress={closeRecoveryModal}
-                  fullWidth
-                />
-              </>
-            ) : (
-              <>
-                <Text style={styles.modalDesc}>
-                  Masukkan Kode Pemulihan 8 karakter yang Anda catat saat mengaktifkan PIN.
-                  Proses ini bekerja 100% offline tanpa menghapus data toko.
-                </Text>
-
-                <Input
-                  label="Kode Pemulihan (8 Karakter)"
-                  placeholder="Contoh: A7K9-M2P4"
-                  value={recoveryCodeInput}
-                  onChangeText={(text) => {
-                    setRecoveryCodeInput(sanitizeRecoveryCodeInput(text));
-                    if (recoveryError) setRecoveryError(null);
-                  }}
-                  autoCapitalize="characters"
-                  autoCorrect={false}
-                  maxLength={9}
-                  editable={!isLockedOut && !recoverySubmitting}
-                  testID="recovery-code-input"
-                />
-
-                {isLockedOut ? (
-                  <View style={styles.inlineErrorBox}>
-                    <Text style={[styles.inlineErrorText, tabularNumsStyle]}>
-                      Terlalu banyak percobaan. Coba lagi dalam {remainingLockSeconds} detik.
-                    </Text>
-                  </View>
-                ) : recoveryError ? (
-                  <View style={styles.inlineErrorBox}>
-                    <Text style={styles.inlineErrorText}>{recoveryError}</Text>
-                  </View>
-                ) : null}
-
-                <View style={styles.modalActions}>
-                  <Button
-                    title="Batal"
-                    variant="outline"
-                    onPress={closeRecoveryModal}
-                    style={styles.flex1}
-                  />
-                  <Button
-                    title="Verifikasi Kode"
-                    variant="primary"
-                    onPress={() => void handleVerifyRecoveryCode()}
-                    loading={recoverySubmitting}
-                    disabled={isLockedOut || normalizeRecoveryCode(recoveryCodeInput).length < 8}
-                    style={styles.flex1}
-                    testID="verify-recovery-code-btn"
-                  />
-                </View>
-              </>
-            )}
-          </View>
-        ) : recoveryStep === 'reset' ? (
-          <View style={styles.modalBody}>
-            <Text style={styles.modalDesc}>
-              Kode Pemulihan cocok. Buat PIN baru tepat 6 angka untuk mengunci aplikasi.
-            </Text>
-
-            <Input
-              label="PIN Baru (6 Angka)"
-              placeholder="Contoh: 123456"
-              value={newPinInput}
-              onChangeText={(text) => {
-                setNewPinInput(sanitizePinInput(text, PIN_LENGTH));
-                if (recoveryError) setRecoveryError(null);
-              }}
-              keyboardType="numeric"
-              secureTextEntry
-              maxLength={PIN_LENGTH}
-              testID="recovery-new-pin-input"
-            />
-
-            <Input
-              label="Konfirmasi PIN Baru (6 Angka)"
-              placeholder="Ulangi 6 angka PIN baru"
-              value={confirmNewPinInput}
-              onChangeText={(text) => {
-                setConfirmNewPinInput(sanitizePinInput(text, PIN_LENGTH));
-                if (recoveryError) setRecoveryError(null);
-              }}
-              keyboardType="numeric"
-              secureTextEntry
-              maxLength={PIN_LENGTH}
-              testID="recovery-confirm-pin-input"
-            />
-
-            {recoveryError ? (
-              <View style={styles.inlineErrorBox}>
-                <Text style={styles.inlineErrorText}>{recoveryError}</Text>
-              </View>
-            ) : null}
-
-            <View style={styles.modalActions}>
-              <Button
-                title="Batal"
-                variant="outline"
-                onPress={closeRecoveryModal}
-                style={styles.flex1}
-              />
-              <Button
-                title="Simpan PIN Baru"
-                variant="primary"
-                onPress={() => void handleSaveRecoveredPin()}
-                loading={recoverySubmitting}
-                style={styles.flex1}
-                testID="save-recovered-pin-btn"
-              />
-            </View>
-          </View>
-        ) : (
-          <View style={styles.modalBody}>
-            <View style={styles.warningBox}>
-              <Ionicons name="shield-checkmark-outline" size={20} color={colors.warningText} />
-              <Text style={styles.warningText}>
-                PIN baru aktif dan Kode Pemulihan lama sudah tidak berlaku. Catat kode baru
-                di bawah ini di tempat aman sebagai cadangan offline.
-              </Text>
-            </View>
-
-            <View style={styles.recoveryCodeBox}>
-              <Text style={styles.recoveryCodeLabel}>KODE PEMULIHAN BARU</Text>
-              <Text
-                style={[styles.recoveryCodeValue, tabularNumsStyle]}
-                selectable
-                testID="new-recovery-code-text"
-              >
-                {freshRecoveryCode}
-              </Text>
-            </View>
-
-            <Button
-              title="Saya Sudah Mencatat & Masuk"
-              variant="primary"
-              onPress={handleFinishRecovery}
-              fullWidth
-              testID="confirm-recovery-done-btn"
-            />
-          </View>
-        )}
-      </Modal>
+        hasRecoveryHash={hasRecoveryHash}
+        pinLength={PIN_LENGTH}
+        recoveryCodeInput={recoveryCodeInput}
+        onChangeRecoveryCode={(val) => {
+          setRecoveryCodeInput(val);
+          if (recoveryError) setRecoveryError(null);
+        }}
+        newPinInput={newPinInput}
+        onChangeNewPin={(val) => {
+          setNewPinInput(val);
+          if (recoveryError) setRecoveryError(null);
+        }}
+        confirmNewPinInput={confirmNewPinInput}
+        onChangeConfirmNewPin={(val) => {
+          setConfirmNewPinInput(val);
+          if (recoveryError) setRecoveryError(null);
+        }}
+        freshRecoveryCode={freshRecoveryCode}
+        isLockedOut={isLockedOut}
+        remainingLockSeconds={remainingLockSeconds}
+        recoveryError={recoveryError}
+        recoverySubmitting={recoverySubmitting}
+        onClose={closeRecoveryModal}
+        onVerifyRecoveryCode={() => void handleVerifyRecoveryCode()}
+        onSaveRecoveredPin={() => void handleSaveRecoveredPin()}
+        onFinishRecovery={handleFinishRecovery}
+      />
     </SafeAreaView>
   );
 }

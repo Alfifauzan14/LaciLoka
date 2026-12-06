@@ -17,12 +17,20 @@ expo-env.d.ts
 *.keystore
 !android/app/debug.keystore
 keystore.properties
+android/keystore.properties
+android/local.properties
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/app/.cxx/
 *.p8
 *.p12
 *.key
 *.mobileprovision
 *.apk
 *.aab
+tools/license-private.key
 
 # Private Backups, Internal Docs, Database & Marketing Deliverables
 backup/
@@ -58,7 +66,6 @@ yarn-error.*
 
 # generated native folders
 /ios
-/android
 
 # Playwright E2E reports & artifacts
 e2e/test-results/

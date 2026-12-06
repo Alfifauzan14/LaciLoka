@@ -103,7 +103,7 @@ export async function shareReceiptToWhatsApp(
   if (imageUri && Platform.OS !== 'web') {
     const shareUrl = normalizeFileUri(imageUri);
     try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
+       
       const rawShare = require('react-native-share') as {
         default?: ReactNativeShareLike;
       } & ReactNativeShareLike;

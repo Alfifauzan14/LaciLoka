@@ -244,11 +244,11 @@ test.describe('LaciLoka POS Offline - Full E2E Suite (v1.2)', () => {
     await expect(page.getByTestId('cart-save-bill-btn')).toHaveCount(0);
     await checkNoHorizontalOverflow(page);
 
-    // #1 Barcode scanner modal opens and closes cleanly without freezing
+    // #1 Continuous landscape barcode scanner opens alongside cart and closes manually via Selesai Scan
     await page.getByRole('button', { name: 'Scan Barcode Kamera' }).click();
-    await expect(page.getByText('Scan Barcode Produk')).toBeVisible({ timeout: 5_000 });
-    await page.getByRole('button', { name: 'Tutup pemindai barcode' }).click();
-    await expect(page.getByText('Scan Barcode Produk')).toHaveCount(0);
+    await expect(page.getByText('Mode Scan Beruntun')).toBeVisible({ timeout: 5_000 });
+    await page.getByRole('button', { name: 'Selesai Scan' }).click();
+    await expect(page.getByText('Mode Scan Beruntun')).toHaveCount(0);
 
     // Filter kategori kasir langsung tampil sebagai baris tombol kategori (bukan dropdown)
     const cashierCategoryBar = page.getByTestId('cashier-category-bar');

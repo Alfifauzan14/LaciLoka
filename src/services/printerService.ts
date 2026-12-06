@@ -169,7 +169,7 @@ function getBlePrinter(): BlePrinterModule {
   if (Platform.OS === 'web') {
     throw new Error('Printer Bluetooth hanya tersedia di perangkat Android.');
   }
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
+   
   const mod = require('react-native-thermal-receipt-printer-image-qr') as {
     BLEPrinter?: BlePrinterModule;
   };
@@ -373,7 +373,7 @@ async function tryPrintStoreLogo(ble: BlePrinterModule, settings: StoreSettings)
   if (!settings.logo_path || !ble.printImageBase64) return;
   try {
     const cleanPath = settings.logo_path.replace(/^file:\/\//, '');
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
+     
     const RNFS = require('react-native-fs') as {
       exists: (path: string) => Promise<boolean>;
       readFile: (path: string, encoding: string) => Promise<string>;
@@ -404,7 +404,7 @@ async function printBillSafely(
   const nativeBle = NativeModules.RNBLEPrinter as NativeBlePrinterModule | undefined;
   if (Platform.OS === 'android' && nativeBle?.printRawData) {
     try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
+       
       const epToolkit = require('react-native-thermal-receipt-printer-image-qr/dist/utils/EPToolkit') as {
         exchange_text?: (
           content: string,
@@ -503,10 +503,11 @@ export async function scanBluetoothPrinters(): Promise<BluetoothDeviceInfo[]> {
     } catch (err) {
       const msg = err instanceof Error ? err.message : '';
       if (msg) {
-        throw new Error(msg);
+        throw new Error(msg, { cause: err });
       }
       throw new Error(
-        'Gagal memindai perangkat Bluetooth. Pastikan Bluetooth aktif dan izin lokasi diberikan.'
+        'Gagal memindai perangkat Bluetooth. Pastikan Bluetooth aktif dan izin lokasi diberikan.',
+        { cause: err }
       );
     }
   }
@@ -527,7 +528,8 @@ export async function scanBluetoothPrinters(): Promise<BluetoothDeviceInfo[]> {
       return [];
     }
     throw new Error(
-      'Gagal memindai perangkat Bluetooth. Pastikan Bluetooth aktif dan izin lokasi diberikan.'
+      'Gagal memindai perangkat Bluetooth. Pastikan Bluetooth aktif dan izin lokasi diberikan.',
+      { cause: err }
     );
   }
 }

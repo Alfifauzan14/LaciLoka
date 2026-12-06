@@ -1,8 +1,19 @@
+import * as ed from '@noble/ed25519';
+import { sha512 } from '@noble/hashes/sha512';
 import { getSettings, updateSettings } from '../db/repositories/settingsRepo';
 import type { StoreSettings } from '../types/models';
 
-const LICENSE_SECRET = 'LACILOKA-OFFLINE-HMAC-V1-2026';
+// Enable synchronous Ed25519 verification in Hermes/Android and non-HTTPS Web.
+ed.etc.sha512Sync = (...messages: Uint8Array[]) => sha512(ed.etc.concatBytes(...messages));
+
+// Ed25519 public key only — safe in public repositories and APKs.
+export const LICENSE_PUBLIC_KEY_HEX =
+  '01c49bd1a7816b790bdf8197b9bfd4ad277aa731108f8b3850d804a764402905';
+
+const LICENSE_PREFIX = 'LL2';
+const LICENSE_DOMAIN = 'LACILOKA:V2:';
 const ALPHANUM = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
 const SHA256_K = new Uint32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -46,6 +57,49 @@ function utf8ToBytes(input: string): Uint8Array {
     }
   }
   return new Uint8Array(bytes);
+}
+
+function hexToBytes(hex: string): Uint8Array {
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  }
+  return bytes;
+}
+
+export function encodeBase32(bytes: Uint8Array): string {
+  let bits = 0;
+  let value = 0;
+  let output = '';
+  for (let i = 0; i < bytes.length; i++) {
+    value = (value << 8) | bytes[i];
+    bits += 8;
+    while (bits >= 5) {
+      output += BASE32_ALPHABET[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) {
+    output += BASE32_ALPHABET[(value << (5 - bits)) & 31];
+  }
+  return output;
+}
+
+export function decodeBase32(input: string): Uint8Array | null {
+  let bits = 0;
+  let value = 0;
+  const out: number[] = [];
+  for (let i = 0; i < input.length; i++) {
+    const idx = BASE32_ALPHABET.indexOf(input[i]);
+    if (idx === -1) return null;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      out.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  return new Uint8Array(out);
 }
 
 function rotr(value: number, shift: number): number {
@@ -148,42 +202,6 @@ export function sha256HexSync(payload: string): string {
   return bytesToHexUpper(sha256Bytes(utf8ToBytes(payload)));
 }
 
-/**
- * Deterministic RFC 2104 HMAC-SHA256 implemented in pure JS so Android, iOS,
- * HTTPS Web, and non-HTTPS Web produce identical offline license signatures
- * matching external standard HMAC-SHA256 seller keygens.
- */
-export function hmacSha256HexSync(secret: string, message: string): string {
-  const BLOCK_SIZE = 64;
-  let keyBytes = utf8ToBytes(secret);
-  if (keyBytes.length > BLOCK_SIZE) {
-    keyBytes = sha256Bytes(keyBytes);
-  }
-
-  const paddedKey = new Uint8Array(BLOCK_SIZE);
-  paddedKey.set(keyBytes);
-
-  const ipad = new Uint8Array(BLOCK_SIZE);
-  const opad = new Uint8Array(BLOCK_SIZE);
-  for (let i = 0; i < BLOCK_SIZE; i++) {
-    ipad[i] = paddedKey[i] ^ 0x36;
-    opad[i] = paddedKey[i] ^ 0x5c;
-  }
-
-  const msgBytes = utf8ToBytes(message);
-  const innerInput = new Uint8Array(BLOCK_SIZE + msgBytes.length);
-  innerInput.set(ipad, 0);
-  innerInput.set(msgBytes, BLOCK_SIZE);
-  const innerHash = sha256Bytes(innerInput);
-
-  const outerInput = new Uint8Array(BLOCK_SIZE + innerHash.length);
-  outerInput.set(opad, 0);
-  outerInput.set(innerHash, BLOCK_SIZE);
-  const outerHash = sha256Bytes(outerInput);
-
-  return bytesToHexUpper(outerHash);
-}
-
 function generateRandomDeviceId(): string {
   let chars = '';
   for (let i = 0; i < 8; i++) {
@@ -202,22 +220,41 @@ export function getOrCreateDeviceId(): string {
   return newId;
 }
 
-export async function generateActivationCode(deviceId: string): Promise<string> {
-  const normalized = deviceId.trim().toUpperCase();
-  const hex = hmacSha256HexSync(LICENSE_SECRET, normalized);
-  const code = hex.slice(0, 12);
-  return `${code.slice(0, 4)}-${code.slice(4, 8)}-${code.slice(8, 12)}`;
+export function buildLicenseMessage(deviceId: string): Uint8Array {
+  return utf8ToBytes(`${LICENSE_DOMAIN}${deviceId.trim().toUpperCase()}`);
 }
 
-export const generateActivationKey = generateActivationCode;
+export function formatLicenseCode(rawInput: string): string | null {
+  const stripped = rawInput.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const payload = stripped.startsWith(LICENSE_PREFIX)
+    ? stripped.slice(LICENSE_PREFIX.length)
+    : stripped;
+  if (payload.length !== 103) return null;
+  return `${LICENSE_PREFIX}-${payload}`;
+}
 
-export async function verifyActivationCode(deviceId: string, code: string): Promise<boolean> {
-  const cleanInput = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (cleanInput.length !== 12) return false;
+export async function verifyActivationCode(
+  deviceId: string,
+  code: string,
+  publicKeyHex: string = LICENSE_PUBLIC_KEY_HEX
+): Promise<boolean> {
+  const normalizedDevice = deviceId.trim().toUpperCase();
+  if (!normalizedDevice) return false;
 
-  const expected = await generateActivationCode(deviceId);
-  const cleanExpected = expected.replace(/-/g, '');
-  return cleanInput === cleanExpected;
+  const formatted = formatLicenseCode(code);
+  if (!formatted) return false;
+
+  const base32Sig = formatted.slice(LICENSE_PREFIX.length + 1);
+  const sigBytes = decodeBase32(base32Sig);
+  if (!sigBytes || sigBytes.length !== 64) return false;
+
+  try {
+    const pubKeyBytes = hexToBytes(publicKeyHex);
+    const msgBytes = buildLicenseMessage(normalizedDevice);
+    return ed.verify(sigBytes, msgBytes, pubKeyBytes);
+  } catch {
+    return false;
+  }
 }
 
 export const verifyActivationKey = verifyActivationCode;
@@ -234,8 +271,7 @@ export async function activateLicense(
     };
   }
 
-  const clean = code.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const formattedCode = `${clean.slice(0, 4)}-${clean.slice(4, 8)}-${clean.slice(8, 12)}`;
+  const formattedCode = formatLicenseCode(code) ?? code.trim().toUpperCase();
   updateSettings({
     device_id: deviceId,
     license_key: formattedCode,

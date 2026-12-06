@@ -58,7 +58,7 @@ interface NativeSqliteModule {
 }
 
 function getNativeDbDir(): string {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
+   
   const SQLite = require('expo-sqlite') as NativeSqliteModule;
   return (SQLite.defaultDatabaseDirectory ?? '').replace(/^file:\/\//, '').replace(/\/+$/, '');
 }
@@ -114,9 +114,9 @@ export async function exportDatabaseBackup(): Promise<{
     // Flush WAL frames into laciloka.db so no recent transactions or products are missed
     checkpointDatabase();
 
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
+     
     const RNFS = require('react-native-fs') as NativeRnfsModule;
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
+     
     const FileSystem = require('expo-file-system/legacy') as NativeFileSystemLegacy;
 
     const sourcePath = getNativeDbPath();
@@ -153,7 +153,7 @@ export async function exportDatabaseBackup(): Promise<{
     }
 
     try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
+       
       const Sharing = require('expo-sharing') as {
         isAvailableAsync: () => Promise<boolean>;
         shareAsync: (uri: string, opts?: { mimeType?: string; dialogTitle?: string }) => Promise<void>;
@@ -188,14 +188,14 @@ export async function validateBackupFile(fileUri: string): Promise<BackupValidat
 
   let tempDbPath: string | null = null;
   let cachedCandidatePath: string | null = null;
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
+   
   const RNFS = require('react-native-fs') as NativeRnfsModule;
 
   try {
     let cleanPath = fileUri.replace(/^file:\/\//, '');
 
     if (fileUri.startsWith('content://')) {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
+       
       const FileSystem = require('expo-file-system/legacy') as NativeFileSystemLegacy;
       const cacheDir = FileSystem.cacheDirectory;
       if (!cacheDir) {
@@ -220,7 +220,7 @@ export async function validateBackupFile(fileUri: string): Promise<BackupValidat
     }
 
     // Copy candidate into expo-sqlite directory under a temporary DB name so openDatabaseSync opens it reliably
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
+     
     const SQLite = require('expo-sqlite') as NativeSqliteModule;
     const dbDir = getNativeDbDir();
     if (!dbDir) {
@@ -277,7 +277,7 @@ export async function pickAndValidateBackupFile(): Promise<PickedBackupResult> {
   }
 
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
+     
     const DocumentPicker = require('expo-document-picker') as {
       getDocumentAsync: (opts?: {
         type?: string | string[];
@@ -345,11 +345,11 @@ export async function applyDatabaseBackup(
     const destPath = getNativeDbPath();
     const rollbackPath = `${destPath}.bak`;
 
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
+     
     const RNFS = require('react-native-fs') as NativeRnfsModule;
 
     if (fileUri.startsWith('content://')) {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
+       
       const FileSystem = require('expo-file-system/legacy') as NativeFileSystemLegacy;
       const cacheDir = FileSystem.cacheDirectory;
       if (!cacheDir) {

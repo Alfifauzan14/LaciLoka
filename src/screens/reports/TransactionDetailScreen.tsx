@@ -165,7 +165,7 @@ export default function TransactionDetailScreen(): React.JSX.Element {
       let imageUri: string | null = null;
       if (Platform.OS !== 'web' && receiptRef.current) {
         try {
-          // eslint-disable-next-line @typescript-eslint/no-require-imports
+           
           const viewShot = require('react-native-view-shot') as {
             captureRef: (
               ref: React.RefObject<React.ComponentRef<typeof View> | null>,

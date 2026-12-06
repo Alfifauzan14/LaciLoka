@@ -28,6 +28,7 @@ import {
   FilterDropdown,
   type FilterDropdownOption,
 } from '../../components/common';
+import { ProductImportModal } from '../../components/products/ProductImportModal';
 import {
   colors,
   fontFamilies,
@@ -67,6 +68,7 @@ export default function ProductListScreen(): React.JSX.Element {
   );
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [importVisible, setImportVisible] = useState(false);
 
   useEffect(() => {
     if (route.params?.filterLowStock !== undefined) {
@@ -264,6 +266,21 @@ export default function ProductListScreen(): React.JSX.Element {
         </Text>
         <View style={styles.headerActions}>
           <Pressable
+            onPress={() => setImportVisible(true)}
+            hitSlop={6}
+            style={({ pressed }) => [styles.categoryBtn, pressed && styles.pressedItem]}
+            accessibilityRole="button"
+            accessibilityLabel="Impor Produk Excel atau CSV"
+            testID="header-import-product-btn"
+          >
+            <Ionicons
+              name="cloud-upload-outline"
+              size={headerControl.iconSize}
+              color={colors.card}
+            />
+            <Text style={styles.categoryBtnText}>Impor</Text>
+          </Pressable>
+          <Pressable
             onPress={() => navigation.navigate('CategoryManager')}
             hitSlop={6}
             style={({ pressed }) => [styles.categoryBtn, pressed && styles.pressedItem]}
@@ -441,6 +458,12 @@ export default function ProductListScreen(): React.JSX.Element {
           />
         )}
       </View>
+
+      <ProductImportModal
+        visible={importVisible}
+        onClose={() => setImportVisible(false)}
+        onImported={loadData}
+      />
     </SafeAreaView>
   );
 }

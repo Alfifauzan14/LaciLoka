@@ -1,8 +1,15 @@
 import { getProductByBarcode } from '../db/repositories/productRepo';
 
-// Strips CR/LF/TAB control chars appended by USB/Bluetooth HID barcode scanners.
+// Strips CR/LF/TAB and ASCII control chars appended by USB/Bluetooth HID barcode scanners.
 export function normalizeBarcode(raw: string): string {
-  return raw.replace(/[\r\n\t\u0000-\u001F\u007F]/g, '').trim();
+  let out = '';
+  for (let i = 0; i < raw.length; i++) {
+    const code = raw.charCodeAt(i);
+    if (code >= 0x20 && code !== 0x7f) {
+      out += raw[i];
+    }
+  }
+  return out.trim();
 }
 
 export function isValidBarcode(code: string): boolean {

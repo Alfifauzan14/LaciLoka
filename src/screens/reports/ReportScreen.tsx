@@ -1,7 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,7 +11,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation, type NavigationProp } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { BarChart } from 'react-native-gifted-charts';
+import { ReportTrendChartCard } from '../../components/reports/ReportTrendChartCard';
 import {
   Button,
   CalendarDatePickerModal,
@@ -528,107 +527,14 @@ export default function ReportScreen(): React.JSX.Element {
               </View>
             </Card>
 
-            <Card style={styles.chartCard}>
-              <Text style={styles.cardTitle}>Grafik Tren Penjualan</Text>
-              {!hasChartData ? (
-                <View style={styles.chartEmpty}>
-                  <Text style={styles.chartEmptyText}>
-                    Belum ada transaksi pada periode grafik.
-                  </Text>
-                </View>
-              ) : Platform.OS === 'web' ? (
-                trend.length > 7 ? (
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.webChartScrollContent}
-                  >
-                    {trend.map((item) => {
-                      const heightPct = Math.max(
-                        6,
-                        Math.round((item.revenue / maxTrend) * 100)
-                      );
-                      return (
-                        <View key={item.date} style={styles.webBarColScrollable}>
-                          <Text style={styles.webBarValue} numberOfLines={1}>
-                            {item.revenue > 0 ? formatRupiah(item.revenue, false) : '0'}
-                          </Text>
-                          <View style={styles.webBarTrack}>
-                            <View
-                              style={[
-                                styles.webBarFill,
-                                {
-                                  height: `${heightPct}%`,
-                                  backgroundColor:
-                                    item.revenue > 0 ? colors.primary : colors.border,
-                                },
-                              ]}
-                            />
-                          </View>
-                          <Text style={styles.webBarLabel} numberOfLines={1}>
-                            {item.label}
-                          </Text>
-                        </View>
-                      );
-                    })}
-                  </ScrollView>
-                ) : (
-                  <View style={styles.webChartContainer}>
-                    {trend.map((item) => {
-                      const heightPct = Math.max(
-                        6,
-                        Math.round((item.revenue / maxTrend) * 100)
-                      );
-                      return (
-                        <View key={item.date} style={styles.webBarCol}>
-                          <Text style={styles.webBarValue} numberOfLines={1}>
-                            {item.revenue > 0 ? formatRupiah(item.revenue, false) : '0'}
-                          </Text>
-                          <View style={styles.webBarTrack}>
-                            <View
-                              style={[
-                                styles.webBarFill,
-                                {
-                                  height: `${heightPct}%`,
-                                  backgroundColor:
-                                    item.revenue > 0 ? colors.primary : colors.border,
-                                },
-                              ]}
-                            />
-                          </View>
-                          <Text style={styles.webBarLabel} numberOfLines={1}>
-                            {item.label}
-                          </Text>
-                        </View>
-                      );
-                    })}
-                  </View>
-                )
-              ) : (
-                <View style={styles.nativeChartWrap}>
-                  <BarChart
-                    data={trend.map((item) => ({
-                      value: item.revenue,
-                      label: item.label,
-                      frontColor: item.revenue > 0 ? colors.primary : colors.border,
-                    }))}
-                    width={availableChartWidth}
-                    barWidth={chartBarWidth}
-                    spacing={chartSpacing}
-                    initialSpacing={8}
-                    endSpacing={8}
-                    roundedTop
-                    hideRules
-                    xAxisThickness={1}
-                    xAxisColor={colors.border}
-                    yAxisThickness={0}
-                    noOfSections={3}
-                    yAxisTextStyle={styles.axisText}
-                    xAxisLabelTextStyle={styles.axisText}
-                  />
-                </View>
-              )}
-            </Card>
+            <ReportTrendChartCard
+              trend={trend}
+              hasChartData={hasChartData}
+              maxTrend={maxTrend}
+              availableChartWidth={availableChartWidth}
+              chartBarWidth={chartBarWidth}
+              chartSpacing={chartSpacing}
+            />
 
             <View style={styles.tabBar}>
               {(
