@@ -91,6 +91,8 @@ export const CashierScreen: React.FC = () => {
   const [variantProduct, setVariantProduct] = useState<Product | null>(null);
   const [weightProduct, setWeightProduct] = useState<Product | null>(null);
   const [scannerVisible, setScannerVisible] = useState(false);
+  const scannerVisibleRef = useRef(false);
+  scannerVisibleRef.current = scannerVisible;
   const [customerPickerVisible, setCustomerPickerVisible] = useState(false);
   const [customerSearch, setCustomerSearch] = useState('');
   const [openBillsVisible, setOpenBillsVisible] = useState(false);
@@ -206,6 +208,10 @@ export const CashierScreen: React.FC = () => {
       focusHidInput();
 
       const backSub = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (scannerVisibleRef.current) {
+          setScannerVisible(false);
+          return true;
+        }
         const currentItems = useCartStore.getState().items;
         if (currentItems.length > 0) {
           showConfirm({
@@ -608,6 +614,14 @@ export const CashierScreen: React.FC = () => {
             <CashierContinuousScanner
               products={products}
               scanNotice={scanNotice}
+              paused={
+                variantProduct !== null ||
+                weightProduct !== null ||
+                customerPickerVisible ||
+                openBillsVisible ||
+                paymentVisible ||
+                completedTx !== null
+              }
               onScanned={(code) => void handleBarcodeLookup(code)}
               onClose={() => setScannerVisible(false)}
             />

@@ -37,6 +37,7 @@ const NativeCameraScannerView =
 export interface CashierContinuousScannerProps {
   products: Product[];
   scanNotice: string | null;
+  paused?: boolean;
   onScanned: (barcode: string) => void;
   onClose: () => void;
 }
@@ -44,6 +45,7 @@ export interface CashierContinuousScannerProps {
 export function CashierContinuousScanner({
   products,
   scanNotice,
+  paused = false,
   onScanned,
   onClose,
 }: CashierContinuousScannerProps) {
@@ -138,8 +140,23 @@ export function CashierContinuousScanner({
       </View>
 
       {scanNotice ? (
-        <View style={styles.noticeBar} testID="scanner-notice-banner">
-          <MaterialCommunityIcons name="check-circle" size={18} color={colors.card} />
+        <View
+          style={[
+            styles.noticeBar,
+            (scanNotice.startsWith('Barcode tidak') || scanNotice.startsWith('Gagal')) &&
+              styles.noticeBarError,
+          ]}
+          testID="scanner-notice-banner"
+        >
+          <MaterialCommunityIcons
+            name={
+              scanNotice.startsWith('Barcode tidak') || scanNotice.startsWith('Gagal')
+                ? 'alert-circle'
+                : 'check-circle'
+            }
+            size={18}
+            color={colors.card}
+          />
           <Text style={styles.noticeText} numberOfLines={1}>
             {scanNotice}
           </Text>
@@ -151,7 +168,7 @@ export function CashierContinuousScanner({
           <>
             <NativeCameraScannerView
               style={StyleSheet.absoluteFill}
-              active
+              active={!paused}
               torchEnabled={torchEnabled}
               cooldownMs={1000}
               onBarcodeScanned={(e) => {
@@ -296,6 +313,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.success,
     paddingHorizontal: spacing.md,
     paddingVertical: 6,
+  },
+  noticeBarError: {
+    backgroundColor: colors.danger,
   },
   noticeText: {
     ...typography.bodyBold,

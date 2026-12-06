@@ -21,7 +21,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReactContext
-import com.facebook.react.common.MapBuilder
 import com.facebook.react.uimanager.SimpleViewManager
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.annotations.ReactProp
@@ -274,9 +273,8 @@ class LaciLokaCameraScannerViewManager : SimpleViewManager<LaciLokaCameraScanner
   }
 
   override fun getExportedCustomDirectEventTypeConstants(): MutableMap<String, Any> {
-    return MapBuilder.of(
-      "onBarcodeScanned",
-      MapBuilder.of("registrationName", "onBarcodeScanned")
+    return mutableMapOf(
+      "onBarcodeScanned" to mapOf("registrationName" to "onBarcodeScanned")
     )
   }
 
