@@ -74,18 +74,34 @@ export default function DashboardScreen(): React.JSX.Element {
   const { width: windowWidth } = useWindowDimensions();
   const settings = useSettingsStore((s) => s.settings);
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [metrics, setMetrics] = useState<DashboardMetrics>(EMPTY_METRICS);
-  const [trend, setTrend] = useState<DailySalesPoint[]>([]);
-  const [recentTransactions, setRecentTransactions] = useState<Transaction[]>([]);
+  const [metrics, setMetrics] = useState<DashboardMetrics>(() => {
+    try {
+      return getDashboardMetrics();
+    } catch {
+      return EMPTY_METRICS;
+    }
+  });
+  const [trend, setTrend] = useState<DailySalesPoint[]>(() => {
+    try {
+      return getDailySalesTrend(7);
+    } catch {
+      return [];
+    }
+  });
+  const [recentTransactions, setRecentTransactions] = useState<Transaction[]>(() => {
+    try {
+      return getTransactions({ limit: 5 });
+    } catch {
+      return [];
+    }
+  });
 
   const loadDashboard = useCallback(async (isRefresh = false) => {
     if (isRefresh) {
       setRefreshing(true);
-    } else {
-      setLoading(true);
     }
     setErrorMessage(null);
     try {

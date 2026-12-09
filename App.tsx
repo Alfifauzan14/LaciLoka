@@ -11,10 +11,11 @@ import {
 } from '@expo-google-fonts/plus-jakarta-sans';
 import { FeedbackHost } from './src/components/common/FeedbackHost';
 import { RootNavigator } from './src/navigation/RootNavigator';
+import { FontsReadyContext } from './src/store/fontsReadyContext';
 import { lockToPortrait } from './src/utils/orientation';
 
 export default function App() {
-  useFonts({
+  const [fontsLoaded, fontError] = useFonts({
     PlusJakartaSans_400Regular,
     PlusJakartaSans_500Medium,
     PlusJakartaSans_600SemiBold,
@@ -26,11 +27,15 @@ export default function App() {
     lockToPortrait();
   }, []);
 
+  const fontsReady = fontsLoaded || Boolean(fontError);
+
   return (
-    <SafeAreaProvider>
-      <StatusBar style="dark" />
-      <RootNavigator />
-      <FeedbackHost />
-    </SafeAreaProvider>
+    <FontsReadyContext.Provider value={fontsReady}>
+      <SafeAreaProvider>
+        <StatusBar style="dark" />
+        <RootNavigator />
+        <FeedbackHost />
+      </SafeAreaProvider>
+    </FontsReadyContext.Provider>
   );
 }
