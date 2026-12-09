@@ -1,5 +1,4 @@
 import { useEffect } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -10,13 +9,12 @@ import {
   PlusJakartaSans_700Bold,
   PlusJakartaSans_800ExtraBold,
 } from '@expo-google-fonts/plus-jakarta-sans';
-import { colors } from './src/constants/theme';
 import { FeedbackHost } from './src/components/common/FeedbackHost';
 import { RootNavigator } from './src/navigation/RootNavigator';
 import { lockToPortrait } from './src/utils/orientation';
 
 export default function App() {
-  const [fontsLoaded] = useFonts({
+  useFonts({
     PlusJakartaSans_400Regular,
     PlusJakartaSans_500Medium,
     PlusJakartaSans_600SemiBold,
@@ -28,29 +26,11 @@ export default function App() {
     lockToPortrait();
   }, []);
 
-  if (!fontsLoaded) {
-    return (
-      <View style={styles.loadingContainer} testID="app-loading">
-        <StatusBar style="dark" />
-        <ActivityIndicator size="large" color={colors.primary} />
-      </View>
-    );
-  }
-
   return (
     <SafeAreaProvider>
-      <StatusBar style="light" />
+      <StatusBar style="dark" />
       <RootNavigator />
       <FeedbackHost />
     </SafeAreaProvider>
   );
 }
-
-const styles = StyleSheet.create({
-  loadingContainer: {
-    flex: 1,
-    backgroundColor: colors.canvas,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});

@@ -1,7 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Image,
   Modal,
   Platform,
   Pressable,
@@ -10,7 +9,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import {
   colors,
   radius,
@@ -169,11 +168,13 @@ export const SuccessModal: React.FC<SuccessModalProps> = ({
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.scrollContent}
           >
-            <Image
-              source={require('../../assets/brand/loka_celebrate.webp')}
-              style={styles.mascot}
-              resizeMode="contain"
-            />
+            <View style={styles.successIconBadge} accessible={false}>
+              <Ionicons
+                name="checkmark-circle"
+                size={44}
+                color={colors.successText}
+              />
+            </View>
 
             <Text style={styles.title}>Transaksi Berhasil!</Text>
             <Text style={[styles.receiptNo, tabularNumsStyle]}>No. Struk: {tx.receipt_no}</Text>
@@ -293,9 +294,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
   },
-  mascot: {
-    width: 76,
-    height: 76,
+  successIconBadge: {
+    width: 72,
+    height: 72,
+    borderRadius: radius.pill,
+    backgroundColor: colors.successSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   title: {
     ...typography.h1,

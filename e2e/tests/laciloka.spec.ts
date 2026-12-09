@@ -16,7 +16,7 @@ async function checkRenderedImagesLoaded(page: Page) {
             const rect = img.getBoundingClientRect();
             return rect.width > 0 && rect.height > 0;
           });
-          return imgs.length > 0 && imgs.every((img) => img.complete && img.naturalWidth > 0);
+          return imgs.every((img) => img.complete && img.naturalWidth > 0);
         }),
       { timeout: 10_000 }
     )
@@ -64,6 +64,7 @@ test.describe('LaciLoka POS Offline - Full E2E Suite (v1.2)', () => {
     // (a) Splash -> Dashboard (Portrait 390x844)
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/', { waitUntil: 'networkidle' });
+    await expect(page.getByTestId('mascot-welcome')).toHaveCount(0);
 
     await expect(page.getByText('Omzet Hari Ini')).toBeVisible({ timeout: 20_000 });
     // #11: "100% Offline Aman" badge must be removed from Dashboard header

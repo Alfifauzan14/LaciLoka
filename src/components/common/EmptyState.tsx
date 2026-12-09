@@ -1,8 +1,8 @@
-import { Image, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
-import { colors, spacing, typography } from '../../constants/theme';
+import type { ComponentProps } from 'react';
+import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { colors, radius, spacing, typography } from '../../constants/theme';
 import { Button } from './Button';
-
-const lokaScanner = require('../../assets/brand/loka_scanner.webp');
 
 export interface EmptyStateProps {
   title: string;
@@ -10,6 +10,7 @@ export interface EmptyStateProps {
   actionLabel?: string;
   onAction?: () => void;
   showMascot?: boolean;
+  iconName?: ComponentProps<typeof MaterialCommunityIcons>['name'];
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -20,18 +21,20 @@ export function EmptyState({
   actionLabel,
   onAction,
   showMascot = true,
+  iconName = 'inbox-outline',
   style,
   testID,
 }: EmptyStateProps) {
   return (
     <View style={[styles.container, style]} testID={testID}>
       {showMascot ? (
-        <Image
-          source={lokaScanner}
-          style={styles.mascot}
-          resizeMode="contain"
-          accessibilityLabel="Ilustrasi Loka"
-        />
+        <View style={styles.iconBadge} accessible={false}>
+          <MaterialCommunityIcons
+            name={iconName}
+            size={32}
+            color={colors.primary}
+          />
+        </View>
       ) : null}
       <Text style={styles.title}>{title}</Text>
       <Text style={styles.description}>{description}</Text>
@@ -54,10 +57,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xl,
     paddingVertical: spacing.xxl,
   },
-  mascot: {
-    width: 140,
-    height: 140,
-    marginBottom: spacing.lg,
+  iconBadge: {
+    width: 64,
+    height: 64,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.md,
   },
   title: {
     ...typography.h2,

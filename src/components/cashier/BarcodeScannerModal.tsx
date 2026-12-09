@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Image,
   Modal,
   NativeModules,
   PermissionsAndroid,
@@ -214,11 +213,13 @@ export const BarcodeScannerModal: React.FC<BarcodeScannerModalProps> = ({
             </View>
 
             <View style={styles.manualInfoBox}>
-              <Image
-                source={require('../../assets/brand/loka_scanner.webp')}
-                style={styles.mascot}
-                resizeMode="contain"
-              />
+              <View style={styles.iconBadge} accessible={false}>
+                <MaterialCommunityIcons
+                  name="barcode-scan"
+                  size={32}
+                  color={colors.primary}
+                />
+              </View>
               <Text style={styles.fallbackTitle}>
                 {Platform.OS === 'web'
                   ? 'Mode Pratinjau Web / Input Manual'
@@ -343,9 +344,14 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     gap: spacing.xs,
   },
-  mascot: {
-    width: 68,
-    height: 68,
+  iconBadge: {
+    width: 60,
+    height: 60,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: spacing.xs,
   },
   fallbackTitle: {
     ...typography.h2,

@@ -12,35 +12,25 @@ import { useSettingsStore } from '../../store/useSettingsStore';
 import { lockToPortrait } from '../../utils/orientation';
 
 const logoIcon = require('../../assets/brand/logo_icon.webp');
-const lokaWelcome = require('../../assets/brand/loka_welcome.webp');
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Splash'>;
 
 const PROGRESS_TRACK_WIDTH = 216;
 const MIN_SPLASH_DURATION_MS = 1100;
 
-/**
- * Animasi masuk dipakai untuk tiga hal saja:
- * 1. Menutup jeda boot database lokal supaya tidak ada layar kosong.
- * 2. Menegaskan identitas brand di frame pertama (logo -> nama -> maskot).
- * 3. Mengarahkan mata ke progress bar yang menandakan aplikasi siap.
- * Semua nilai memakai native driver agar tetap 60fps di HP kelas bawah.
- */
 export function SplashScreen({ navigation }: Props) {
   const loadSettings = useSettingsStore((s) => s.loadSettings);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const mountedRef = useRef(true);
   const screenOpacity = useRef(new Animated.Value(1)).current;
-  const logoOpacity = useRef(new Animated.Value(0)).current;
-  const logoScale = useRef(new Animated.Value(0.82)).current;
-  const logoTranslateY = useRef(new Animated.Value(14)).current;
-  const haloScale = useRef(new Animated.Value(0.7)).current;
+  const logoOpacity = useRef(new Animated.Value(0.2)).current;
+  const logoScale = useRef(new Animated.Value(0.88)).current;
+  const logoTranslateY = useRef(new Animated.Value(8)).current;
+  const haloScale = useRef(new Animated.Value(0.8)).current;
   const haloOpacity = useRef(new Animated.Value(0)).current;
   const copyOpacity = useRef(new Animated.Value(0)).current;
-  const copyTranslateY = useRef(new Animated.Value(12)).current;
-  const mascotOpacity = useRef(new Animated.Value(0)).current;
-  const mascotTranslateY = useRef(new Animated.Value(18)).current;
+  const copyTranslateY = useRef(new Animated.Value(10)).current;
   const progressValue = useRef(new Animated.Value(0)).current;
   const progressOpacity = useRef(new Animated.Value(0)).current;
 
@@ -53,112 +43,86 @@ export function SplashScreen({ navigation }: Props) {
 
   const runEntranceAnimation = useCallback(() => {
     screenOpacity.setValue(1);
-    logoOpacity.setValue(0);
-    logoScale.setValue(0.82);
-    logoTranslateY.setValue(14);
-    haloScale.setValue(0.7);
+    logoOpacity.setValue(0.2);
+    logoScale.setValue(0.88);
+    logoTranslateY.setValue(8);
+    haloScale.setValue(0.8);
     haloOpacity.setValue(0);
     copyOpacity.setValue(0);
-    copyTranslateY.setValue(12);
-    mascotOpacity.setValue(0);
-    mascotTranslateY.setValue(18);
+    copyTranslateY.setValue(10);
     progressValue.setValue(0);
     progressOpacity.setValue(0);
 
     const smooth = Easing.bezier(0.22, 1, 0.36, 1);
 
     Animated.parallel([
-      // Logo: muncul dengan sedikit membesar dan naik, terasa "diletakkan" bukan "dipop".
       Animated.parallel([
         Animated.timing(logoOpacity, {
           toValue: 1,
-          duration: 460,
+          duration: 420,
           easing: smooth,
           useNativeDriver: true,
         }),
         Animated.timing(logoScale, {
           toValue: 1,
-          duration: 620,
+          duration: 560,
           easing: smooth,
           useNativeDriver: true,
         }),
         Animated.timing(logoTranslateY, {
           toValue: 0,
-          duration: 620,
+          duration: 560,
           easing: smooth,
           useNativeDriver: true,
         }),
       ]),
-      // Halo lembut di belakang logo: memperjelas fokus tanpa glow berlebihan.
       Animated.sequence([
-        Animated.delay(60),
+        Animated.delay(40),
         Animated.parallel([
           Animated.timing(haloOpacity, {
             toValue: 1,
-            duration: 520,
+            duration: 480,
             easing: smooth,
             useNativeDriver: true,
           }),
           Animated.timing(haloScale, {
             toValue: 1,
-            duration: 760,
+            duration: 680,
             easing: smooth,
             useNativeDriver: true,
           }),
         ]),
       ]),
-      // Nama + tagline menyusul 140ms agar urutan baca terasa sengaja.
       Animated.sequence([
-        Animated.delay(140),
+        Animated.delay(120),
         Animated.parallel([
           Animated.timing(copyOpacity, {
             toValue: 1,
-            duration: 420,
+            duration: 400,
             easing: smooth,
             useNativeDriver: true,
           }),
           Animated.timing(copyTranslateY, {
             toValue: 0,
-            duration: 420,
+            duration: 400,
             easing: smooth,
             useNativeDriver: true,
           }),
         ]),
       ]),
-      // Maskot masuk terakhir supaya terasa sebagai sapaan, bukan hiasan.
       Animated.sequence([
-        Animated.delay(260),
-        Animated.parallel([
-          Animated.timing(mascotOpacity, {
-            toValue: 1,
-            duration: 460,
-            easing: smooth,
-            useNativeDriver: true,
-          }),
-          Animated.timing(mascotTranslateY, {
-            toValue: 0,
-            duration: 520,
-            easing: smooth,
-            useNativeDriver: true,
-          }),
-        ]),
-      ]),
-      // Progress: indikator deterministik selama database disiapkan.
-      Animated.sequence([
-        Animated.delay(320),
+        Animated.delay(220),
         Animated.timing(progressOpacity, {
           toValue: 1,
-          duration: 260,
+          duration: 240,
           easing: Easing.out(Easing.quad),
           useNativeDriver: true,
         }),
       ]),
     ]).start();
 
-    // Bar progres sengaja TIDAK ikut di dalam grup parallel di atas.
-    // bootstrap() langsung menjalankan animasi baru pada progressValue, dan
-    // Animated.parallel berhenti bersama (stopTogether) sehingga seluruh animasi
-    // masuk logo/teks/maskot akan ikut terbunuh dan layar tampak kosong.
+    // Keep progressValue outside Animated.parallel so bootstrap() overriding it
+    // does not trigger stopTogether and cancel the entrance animations.
     Animated.timing(progressValue, {
       toValue: 0.68,
       duration: 620,
@@ -173,8 +137,6 @@ export function SplashScreen({ navigation }: Props) {
     logoOpacity,
     logoScale,
     logoTranslateY,
-    mascotOpacity,
-    mascotTranslateY,
     progressOpacity,
     progressValue,
     screenOpacity,
@@ -290,24 +252,6 @@ export function SplashScreen({ navigation }: Props) {
               {APP_TAGLINE}
             </Text>
           </Animated.View>
-
-          <Animated.View
-            style={[
-              styles.mascotWrap,
-              {
-                opacity: mascotOpacity,
-                transform: [{ translateY: mascotTranslateY }],
-              },
-            ]}
-          >
-            <Image
-              source={lokaWelcome}
-              style={styles.mascot}
-              resizeMode="contain"
-              accessibilityLabel="Maskot Loka"
-              testID="mascot-welcome"
-            />
-          </Animated.View>
         </View>
 
         <View style={styles.footer}>
@@ -381,8 +325,7 @@ const styles = StyleSheet.create({
   },
   copyGroup: {
     alignItems: 'center',
-    marginTop: spacing.md,
-    marginBottom: spacing.lg,
+    marginTop: spacing.lg,
     gap: spacing.xs,
   },
   title: {
@@ -399,16 +342,6 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     color: colors.textSecondary,
     textAlign: 'center',
-  },
-  mascotWrap: {
-    width: 150,
-    height: 150,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mascot: {
-    width: 150,
-    height: 150,
   },
   footer: {
     paddingBottom: spacing.xxl,
