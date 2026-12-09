@@ -36,12 +36,22 @@ function isWebReducedMotion(): boolean {
 
 export function AppEntranceView({ children, style }: AppEntranceViewProps) {
   const [overlayVisible, setOverlayVisible] = useState(() => !isWebReducedMotion());
+  const [logoReady, setLogoReady] = useState(false);
   const overlayOpacity = useRef(new Animated.Value(1)).current;
   const logoOpacity = useRef(new Animated.Value(0)).current;
   const logoScale = useRef(new Animated.Value(0.9)).current;
 
+  // Safety ceiling so entrance never stalls even if onLoadEnd is skipped on a platform.
   useEffect(() => {
-    if (!overlayVisible) {
+    if (!overlayVisible || logoReady) return;
+    const fallbackTimer = setTimeout(() => {
+      setLogoReady(true);
+    }, 350);
+    return () => clearTimeout(fallbackTimer);
+  }, [logoReady, overlayVisible]);
+
+  useEffect(() => {
+    if (!overlayVisible || !logoReady) {
       return;
     }
 
@@ -62,6 +72,7 @@ export function AppEntranceView({ children, style }: AppEntranceViewProps) {
           useNativeDriver: USE_NATIVE_DRIVER,
         }),
       ]),
+      Animated.delay(140),
       Animated.timing(overlayOpacity, {
         toValue: 0,
         duration: 260,
@@ -89,7 +100,7 @@ export function AppEntranceView({ children, style }: AppEntranceViewProps) {
       mounted = false;
       entranceAnimation.stop();
     };
-  }, [logoOpacity, logoScale, overlayOpacity, overlayVisible]);
+  }, [logoOpacity, logoReady, logoScale, overlayOpacity, overlayVisible]);
 
   return (
     <View style={[styles.fill, style]}>
@@ -118,6 +129,7 @@ export function AppEntranceView({ children, style }: AppEntranceViewProps) {
             <Image
               source={SPLASH_LOGO}
               fadeDuration={0}
+              onLoadEnd={() => setLogoReady(true)}
               style={styles.logoImage}
               resizeMode="contain"
               accessibilityIgnoresInvertColors

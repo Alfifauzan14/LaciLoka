@@ -164,6 +164,7 @@ export default function DashboardScreen(): React.JSX.Element {
           <View style={styles.logoMarkWrap}>
             <Image
               source={logoIcon}
+              fadeDuration={0}
               style={styles.logoMark}
               resizeMode="contain"
               accessibilityLabel="Logo LaciLoka"
