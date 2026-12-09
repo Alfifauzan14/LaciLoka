@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Image,
@@ -143,11 +143,15 @@ export default function DashboardScreen(): React.JSX.Element {
     Math.min(18, Math.floor((availableChartWidth - responsiveBarWidth * barCount) / barCount))
   );
 
-  const barData = trend.map((item) => ({
-    value: item.revenue,
-    label: item.label,
-    frontColor: item.revenue > 0 ? colors.primary : colors.border,
-  }));
+  const barData = useMemo(
+    () =>
+      trend.map((item) => ({
+        value: item.revenue,
+        label: item.label,
+        frontColor: item.revenue > 0 ? colors.primary : colors.border,
+      })),
+    [trend]
+  );
 
   const storeName = settings?.store_name?.trim() || 'Toko LaciLoka';
   const today = new Date();

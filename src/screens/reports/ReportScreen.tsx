@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -163,6 +163,7 @@ export default function ReportScreen(): React.JSX.Element {
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const hasLoadedRef = useRef(false);
 
   const [summary, setSummary] = useState<ReportSummary>(EMPTY_SUMMARY);
   const [trend, setTrend] = useState<DailySalesPoint[]>([]);
@@ -176,7 +177,9 @@ export default function ReportScreen(): React.JSX.Element {
   );
 
   const loadReport = useCallback(async () => {
-    setLoading(true);
+    if (!hasLoadedRef.current) {
+      setLoading(true);
+    }
     setErrorMessage(null);
     try {
       const [nextSummary, nextTrend, nextProducts, nextHours, nextCustomers] = await Promise.all([
@@ -192,6 +195,7 @@ export default function ReportScreen(): React.JSX.Element {
       setTopProducts(nextProducts);
       setBusyHours(nextHours);
       setTopCustomers(nextCustomers);
+      hasLoadedRef.current = true;
     } catch {
       setErrorMessage('Gagal memuat laporan keuangan. Silakan coba lagi.');
     } finally {

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -237,6 +237,7 @@ export default function ProductListScreen(): React.JSX.Element {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [importVisible, setImportVisible] = useState(false);
+  const hasLoadedRef = useRef(false);
 
   useEffect(() => {
     if (route.params?.filterLowStock !== undefined) {
@@ -245,7 +246,9 @@ export default function ProductListScreen(): React.JSX.Element {
   }, [route.params?.filterLowStock]);
 
   const loadData = useCallback(() => {
-    setLoading(true);
+    if (!hasLoadedRef.current) {
+      setLoading(true);
+    }
     setErrorMsg(null);
     try {
       const cats = getCategories();
@@ -257,10 +260,13 @@ export default function ProductListScreen(): React.JSX.Element {
 
       setCategories(cats);
       setProducts(list);
+      hasLoadedRef.current = true;
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Gagal memuat daftar produk.';
       setErrorMsg(msg);
-      setProducts([]);
+      if (!hasLoadedRef.current) {
+        setProducts([]);
+      }
     } finally {
       setLoading(false);
     }

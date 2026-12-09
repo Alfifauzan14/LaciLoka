@@ -17,38 +17,49 @@ const logoIcon = require('../../assets/brand/logo_icon.webp');
 type Props = NativeStackScreenProps<RootStackParamList, 'Splash'>;
 
 const PROGRESS_TRACK_WIDTH = 216;
-const MIN_SPLASH_DURATION_MS = 1000;
+const MIN_SPLASH_DURATION_MS = 550;
+const FONT_WAIT_TIMEOUT_MS = 500;
 
 export function SplashScreen({ navigation }: Props) {
   const loadSettings = useSettingsStore((s) => s.loadSettings);
   const fontsReady = useAppFontsReady();
   const fontsReadyRef = useRef(fontsReady);
-  fontsReadyRef.current = fontsReady;
+  const fontWaitersRef = useRef<Array<() => void>>([]);
 
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const mountedRef = useRef(true);
-  const logoScale = useRef(new Animated.Value(0.9)).current;
+  const logoScale = useRef(new Animated.Value(0.92)).current;
   const logoTranslateY = useRef(new Animated.Value(6)).current;
-  const haloScale = useRef(new Animated.Value(0.84)).current;
-  const haloOpacity = useRef(new Animated.Value(0.25)).current;
+  const haloScale = useRef(new Animated.Value(0.88)).current;
+  const haloOpacity = useRef(new Animated.Value(0.28)).current;
   const copyOpacity = useRef(new Animated.Value(0)).current;
   const copyTranslateY = useRef(new Animated.Value(8)).current;
   const progressValue = useRef(new Animated.Value(0)).current;
   const progressOpacity = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    fontsReadyRef.current = fontsReady;
+    if (fontsReady && fontWaitersRef.current.length > 0) {
+      const waiters = fontWaitersRef.current.splice(0);
+      waiters.forEach((resolve) => resolve());
+    }
+  }, [fontsReady]);
+
+  useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      const waiters = fontWaitersRef.current.splice(0);
+      waiters.forEach((resolve) => resolve());
     };
   }, []);
 
   const runEntranceAnimation = useCallback(() => {
-    logoScale.setValue(0.9);
+    logoScale.setValue(0.92);
     logoTranslateY.setValue(6);
-    haloScale.setValue(0.84);
-    haloOpacity.setValue(0.25);
+    haloScale.setValue(0.88);
+    haloOpacity.setValue(0.28);
     copyOpacity.setValue(0);
     copyTranslateY.setValue(8);
     progressValue.setValue(0);
@@ -60,13 +71,13 @@ export function SplashScreen({ navigation }: Props) {
       Animated.parallel([
         Animated.timing(logoScale, {
           toValue: 1,
-          duration: 520,
+          duration: 360,
           easing: smooth,
           useNativeDriver: true,
         }),
         Animated.timing(logoTranslateY, {
           toValue: 0,
-          duration: 520,
+          duration: 360,
           easing: smooth,
           useNativeDriver: true,
         }),
@@ -74,39 +85,39 @@ export function SplashScreen({ navigation }: Props) {
       Animated.parallel([
         Animated.timing(haloOpacity, {
           toValue: 1,
-          duration: 540,
+          duration: 360,
           easing: smooth,
           useNativeDriver: true,
         }),
         Animated.timing(haloScale, {
           toValue: 1,
-          duration: 640,
+          duration: 420,
           easing: smooth,
           useNativeDriver: true,
         }),
       ]),
       Animated.sequence([
-        Animated.delay(90),
+        Animated.delay(60),
         Animated.parallel([
           Animated.timing(copyOpacity, {
             toValue: 1,
-            duration: 380,
+            duration: 280,
             easing: smooth,
             useNativeDriver: true,
           }),
           Animated.timing(copyTranslateY, {
             toValue: 0,
-            duration: 380,
+            duration: 280,
             easing: smooth,
             useNativeDriver: true,
           }),
         ]),
       ]),
       Animated.sequence([
-        Animated.delay(160),
+        Animated.delay(80),
         Animated.timing(progressOpacity, {
           toValue: 1,
-          duration: 240,
+          duration: 180,
           easing: Easing.out(Easing.quad),
           useNativeDriver: true,
         }),
@@ -115,7 +126,7 @@ export function SplashScreen({ navigation }: Props) {
 
     Animated.timing(progressValue, {
       toValue: 0.72,
-      duration: 640,
+      duration: 360,
       easing: Easing.out(Easing.quad),
       useNativeDriver: true,
     }).start();
@@ -146,19 +157,20 @@ export function SplashScreen({ navigation }: Props) {
   const waitForFonts = useCallback(
     () =>
       new Promise<void>((resolve) => {
-        if (fontsReadyRef.current) {
+        if (fontsReadyRef.current || !mountedRef.current) {
           resolve();
           return;
         }
-        const deadline = Date.now() + 1500;
-        const check = () => {
-          if (!mountedRef.current || fontsReadyRef.current || Date.now() >= deadline) {
-            resolve();
-            return;
-          }
-          setTimeout(check, 24);
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeoutId);
+          fontWaitersRef.current = fontWaitersRef.current.filter((fn) => fn !== finish);
+          resolve();
         };
-        setTimeout(check, 24);
+        const timeoutId = setTimeout(finish, FONT_WAIT_TIMEOUT_MS);
+        fontWaitersRef.current.push(finish);
       }),
     []
   );
@@ -190,7 +202,7 @@ export function SplashScreen({ navigation }: Props) {
           : 'MainTabs';
 
       const elapsed = Date.now() - startTime;
-      const remainingBeforeComplete = Math.max(220, MIN_SPLASH_DURATION_MS - elapsed);
+      const remainingBeforeComplete = Math.max(100, MIN_SPLASH_DURATION_MS - elapsed);
 
       await animateTo(progressValue, 1, remainingBeforeComplete);
       if (!mountedRef.current) return;

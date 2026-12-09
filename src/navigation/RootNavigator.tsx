@@ -94,12 +94,12 @@ export function RootNavigator() {
         <Stack.Screen
           name="PinLock"
           component={PinLockScreen}
-          options={{ gestureEnabled: false, animation: 'fade', animationDuration: 220 }}
+          options={{ gestureEnabled: false, animation: 'fade', animationDuration: 180 }}
         />
         <Stack.Screen
           name="MainTabs"
           component={MainTabNavigator}
-          options={{ animation: 'fade', animationDuration: 220 }}
+          options={{ animation: 'fade', animationDuration: 180 }}
         />
         <Stack.Screen name="Cashier" component={CashierScreen} />
         <Stack.Screen name="ProductForm" component={ProductFormScreen} />
