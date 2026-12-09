@@ -7,7 +7,6 @@ import {
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { colors } from '../constants/theme';
 import { PinLockScreen } from '../screens/auth/PinLockScreen';
-import { SplashScreen } from '../screens/auth/SplashScreen';
 import { CashierScreen } from '../screens/cashier/CashierScreen';
 import CustomerDetailScreen from '../screens/customers/CustomerDetailScreen';
 import CustomerListScreen from '../screens/customers/CustomerListScreen';
@@ -21,7 +20,6 @@ import { useSettingsStore } from '../store/useSettingsStore';
 import { MainTabNavigator } from './MainTabNavigator';
 
 export type RootStackParamList = {
-  Splash: undefined;
   PinLock: { returnBack?: boolean } | undefined;
   MainTabs: undefined;
   Cashier: undefined;
@@ -36,12 +34,16 @@ export type RootStackParamList = {
 };
 
 const PIN_IDLE_RELOCK_MS = 15_000;
-const AUTH_EXEMPT_ROUTES = new Set<string>(['Splash', 'PinLock']);
+const AUTH_EXEMPT_ROUTES = new Set<string>(['PinLock']);
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
-export function RootNavigator() {
+export interface RootNavigatorProps {
+  initialRouteName?: 'PinLock' | 'MainTabs';
+}
+
+export function RootNavigator({ initialRouteName = 'MainTabs' }: RootNavigatorProps) {
   const appStateRef = useRef<string>(AppState.currentState ?? 'active');
   const backgroundedAtRef = useRef<number | null>(null);
 
@@ -84,13 +86,12 @@ export function RootNavigator() {
   return (
     <NavigationContainer ref={navigationRef}>
       <Stack.Navigator
-        initialRouteName="Splash"
+        initialRouteName={initialRouteName}
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: colors.canvas },
         }}
       >
-        <Stack.Screen name="Splash" component={SplashScreen} />
         <Stack.Screen
           name="PinLock"
           component={PinLockScreen}
