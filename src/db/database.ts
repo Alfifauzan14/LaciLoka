@@ -24,7 +24,9 @@ export function getDb(): DbAdapter {
 
   const rawDb = SQLite.openDatabaseSync(DB_NAME);
   rawDbInstance = rawDb;
-  rawDb.execSync('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;');
+  rawDb.execSync(
+    'PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -8000;'
+  );
 
   dbInstance = {
     execSync: (sql: string) => {

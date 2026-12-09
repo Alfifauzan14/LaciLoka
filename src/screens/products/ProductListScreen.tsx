@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   FlatList,
   Image,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -55,6 +56,173 @@ type ProductListNavProp = CompositeNavigationProp<
   NativeStackNavigationProp<RootStackParamList>
 >;
 
+function renderPrice(product: ProductWithSummary) {
+  if (
+    product.has_variants === 1 &&
+    product.min_variant_price !== null &&
+    product.max_variant_price !== null
+  ) {
+    if (product.min_variant_price === product.max_variant_price) {
+      return (
+        <CurrencyText
+          amount={product.min_variant_price}
+          style={styles.productPrice}
+          adjustsFontSizeToFit
+          minimumFontScale={0.75}
+        />
+      );
+    }
+    return (
+      <Text
+        style={[styles.productPrice, tabularNumsStyle]}
+        adjustsFontSizeToFit
+        minimumFontScale={0.75}
+      >
+        {formatRupiah(product.min_variant_price)} - {formatRupiah(product.max_variant_price)}
+      </Text>
+    );
+  }
+  return (
+    <CurrencyText
+      amount={product.sell_price}
+      style={styles.productPrice}
+      adjustsFontSizeToFit
+      minimumFontScale={0.75}
+    />
+  );
+}
+
+function renderStockText(product: ProductWithSummary) {
+  const unitLabel = formatUnitShort(product.unit_type);
+  if (product.track_stock === 0) {
+    return (
+      <Text style={[styles.stockText, styles.stockTextSuccess]} numberOfLines={1}>
+        Stok Tanpa Batas
+      </Text>
+    );
+  }
+
+  if (product.has_variants === 1) {
+    const totalStock = product.total_variant_stock;
+    const minVariantStock = product.min_variant_stock;
+
+    if (product.variant_count === 0 || totalStock <= 0) {
+      return (
+        <Text style={[styles.stockText, styles.stockTextDanger]} numberOfLines={1}>
+          Stok Habis
+        </Text>
+      );
+    }
+
+    if (minVariantStock !== null && minVariantStock <= product.min_stock) {
+      return (
+        <Text
+          style={[styles.stockText, styles.stockTextWarning, tabularNumsStyle]}
+          numberOfLines={1}
+        >
+          Stok Menipis: {totalStock} {unitLabel}
+        </Text>
+      );
+    }
+
+    return (
+      <Text
+        style={[styles.stockText, styles.stockTextSuccess, tabularNumsStyle]}
+        numberOfLines={1}
+      >
+        Stok: {totalStock} {unitLabel}
+      </Text>
+    );
+  }
+
+  if (product.stock_qty <= 0) {
+    return (
+      <Text style={[styles.stockText, styles.stockTextDanger]} numberOfLines={1}>
+        Stok Habis
+      </Text>
+    );
+  }
+
+  if (product.stock_qty <= product.min_stock) {
+    return (
+      <Text
+        style={[styles.stockText, styles.stockTextWarning, tabularNumsStyle]}
+        numberOfLines={1}
+      >
+        Stok Menipis: {product.stock_qty} {unitLabel}
+      </Text>
+    );
+  }
+
+  return (
+    <Text
+      style={[styles.stockText, styles.stockTextSuccess, tabularNumsStyle]}
+      numberOfLines={1}
+    >
+      Stok: {product.stock_qty} {unitLabel}
+    </Text>
+  );
+}
+
+interface ProductListItemProps {
+  item: ProductWithSummary;
+  onPress: (productId: number) => void;
+}
+
+const ProductListItem = React.memo<ProductListItemProps>(({ item, onPress }) => (
+  <Pressable
+    onPress={() => onPress(item.id)}
+    style={({ pressed }) => [pressed && styles.pressedItem]}
+    accessibilityRole="button"
+    accessibilityLabel={`Ubah produk ${item.name}`}
+  >
+    <Card style={styles.productCard}>
+      <View style={styles.productRow}>
+        {item.image_path ? (
+          <Image
+            source={{ uri: item.image_path }}
+            style={styles.thumbnail}
+            resizeMode="cover"
+          />
+        ) : (
+          <View style={styles.thumbnailPlaceholder}>
+            <Ionicons name="cube-outline" size={24} color={colors.primary} />
+          </View>
+        )}
+
+        <View style={styles.productInfo}>
+          <Text style={styles.productName} numberOfLines={2}>
+            {item.name}
+          </Text>
+          <Text style={styles.metaText} numberOfLines={1}>
+            {item.category_name || 'Tanpa Kategori'} ·{' '}
+            {isPackUnit(item.unit_type) && (item.unit_pack_qty ?? 1) > 1
+              ? `${formatUnitShort(item.unit_type)} · isi ${item.unit_pack_qty}`
+              : formatUnitShort(item.unit_type)}
+          </Text>
+          {renderPrice(item)}
+          <View style={styles.metaLineRow}>
+            {renderStockText(item)}
+            {item.has_variants === 1 ? (
+              <Text style={[styles.variantText, tabularNumsStyle]} numberOfLines={1}>
+                · {item.variant_count} Varian
+              </Text>
+            ) : null}
+          </View>
+        </View>
+
+        <Ionicons
+          name="chevron-forward"
+          size={18}
+          color={colors.textSecondary}
+        />
+      </View>
+    </Card>
+  </Pressable>
+));
+
+ProductListItem.displayName = 'ProductListItem';
+
 export default function ProductListScreen(): React.JSX.Element {
   const navigation = useNavigation<ProductListNavProp>();
   const route = useRoute<RouteProp<MainTabParamList, 'Produk'>>();
@@ -104,113 +272,21 @@ export default function ProductListScreen(): React.JSX.Element {
     }, [loadData])
   );
 
-  const renderPrice = (product: ProductWithSummary) => {
-    if (
-      product.has_variants === 1 &&
-      product.min_variant_price !== null &&
-      product.max_variant_price !== null
-    ) {
-      if (product.min_variant_price === product.max_variant_price) {
-        return (
-          <CurrencyText
-            amount={product.min_variant_price}
-            style={styles.productPrice}
-            adjustsFontSizeToFit
-            minimumFontScale={0.75}
-          />
-        );
-      }
-      return (
-        <Text
-          style={[styles.productPrice, tabularNumsStyle]}
-          adjustsFontSizeToFit
-          minimumFontScale={0.75}
-        >
-          {formatRupiah(product.min_variant_price)} - {formatRupiah(product.max_variant_price)}
-        </Text>
-      );
-    }
-    return (
-      <CurrencyText
-        amount={product.sell_price}
-        style={styles.productPrice}
-        adjustsFontSizeToFit
-        minimumFontScale={0.75}
-      />
-    );
-  };
+  const handlePressProduct = useCallback(
+    (productId: number) => {
+      navigation.navigate('ProductForm', { productId });
+    },
+    [navigation]
+  );
 
-  const renderStockText = (product: ProductWithSummary) => {
-    const unitLabel = formatUnitShort(product.unit_type);
-    if (product.track_stock === 0) {
-      return (
-        <Text style={[styles.stockText, styles.stockTextSuccess]} numberOfLines={1}>
-          Stok Tanpa Batas
-        </Text>
-      );
-    }
+  const keyExtractor = useCallback((item: ProductWithSummary) => String(item.id), []);
 
-    if (product.has_variants === 1) {
-      const totalStock = product.total_variant_stock;
-      const minVariantStock = product.min_variant_stock;
-
-      if (product.variant_count === 0 || totalStock <= 0) {
-        return (
-          <Text style={[styles.stockText, styles.stockTextDanger]} numberOfLines={1}>
-            Stok Habis
-          </Text>
-        );
-      }
-
-      if (minVariantStock !== null && minVariantStock <= product.min_stock) {
-        return (
-          <Text
-            style={[styles.stockText, styles.stockTextWarning, tabularNumsStyle]}
-            numberOfLines={1}
-          >
-            Stok Menipis: {totalStock} {unitLabel}
-          </Text>
-        );
-      }
-
-      return (
-        <Text
-          style={[styles.stockText, styles.stockTextSuccess, tabularNumsStyle]}
-          numberOfLines={1}
-        >
-          Stok: {totalStock} {unitLabel}
-        </Text>
-      );
-    }
-
-    if (product.stock_qty <= 0) {
-      return (
-        <Text style={[styles.stockText, styles.stockTextDanger]} numberOfLines={1}>
-          Stok Habis
-        </Text>
-      );
-    }
-
-    if (product.stock_qty <= product.min_stock) {
-      return (
-        <Text
-          style={[styles.stockText, styles.stockTextWarning, tabularNumsStyle]}
-          numberOfLines={1}
-        >
-          Stok Menipis: {product.stock_qty} {unitLabel}
-        </Text>
-      );
-    }
-
-    return (
-      <Text
-        style={[styles.stockText, styles.stockTextSuccess, tabularNumsStyle]}
-        numberOfLines={1}
-      >
-        Stok: {product.stock_qty} {unitLabel}
-      </Text>
-    );
-  };
+  const renderItem = useCallback(
+    ({ item }: { item: ProductWithSummary }) => (
+      <ProductListItem item={item} onPress={handlePressProduct} />
+    ),
+    [handlePressProduct]
+  );
 
   const activeCategoryName = useMemo(() => {
     if (lowStockOnly) return 'Stok Menipis';
@@ -370,7 +446,11 @@ export default function ProductListScreen(): React.JSX.Element {
         ) : (
           <FlatList
             data={products}
-            keyExtractor={(item) => String(item.id)}
+            keyExtractor={keyExtractor}
+            initialNumToRender={12}
+            maxToRenderPerBatch={10}
+            windowSize={5}
+            removeClippedSubviews={Platform.OS === 'android'}
             contentContainerStyle={
               products.length === 0 ? styles.emptyListContent : styles.listContent
             }
@@ -404,57 +484,7 @@ export default function ProductListScreen(): React.JSX.Element {
                 }}
               />
             }
-            renderItem={({ item }) => (
-              <Pressable
-                onPress={() => navigation.navigate('ProductForm', { productId: item.id })}
-                style={({ pressed }) => [pressed && styles.pressedItem]}
-                accessibilityRole="button"
-                accessibilityLabel={`Ubah produk ${item.name}`}
-              >
-                <Card style={styles.productCard}>
-                  <View style={styles.productRow}>
-                    {item.image_path ? (
-                      <Image
-                        source={{ uri: item.image_path }}
-                        style={styles.thumbnail}
-                        resizeMode="cover"
-                      />
-                    ) : (
-                      <View style={styles.thumbnailPlaceholder}>
-                        <Ionicons name="cube-outline" size={24} color={colors.primary} />
-                      </View>
-                    )}
-
-                    <View style={styles.productInfo}>
-                      <Text style={styles.productName} numberOfLines={2}>
-                        {item.name}
-                      </Text>
-                      <Text style={styles.metaText} numberOfLines={1}>
-                        {item.category_name || 'Tanpa Kategori'} ·{' '}
-                        {isPackUnit(item.unit_type) && (item.unit_pack_qty ?? 1) > 1
-                          ? `${formatUnitShort(item.unit_type)} · isi ${item.unit_pack_qty}`
-                          : formatUnitShort(item.unit_type)}
-                      </Text>
-                      {renderPrice(item)}
-                      <View style={styles.metaLineRow}>
-                        {renderStockText(item)}
-                        {item.has_variants === 1 ? (
-                          <Text style={[styles.variantText, tabularNumsStyle]} numberOfLines={1}>
-                            · {item.variant_count} Varian
-                          </Text>
-                        ) : null}
-                      </View>
-                    </View>
-
-                    <Ionicons
-                      name="chevron-forward"
-                      size={18}
-                      color={colors.textSecondary}
-                    />
-                  </View>
-                </Card>
-              </Pressable>
-            )}
+            renderItem={renderItem}
           />
         )}
       </View>

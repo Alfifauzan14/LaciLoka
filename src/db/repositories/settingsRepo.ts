@@ -5,6 +5,28 @@ import { getDb } from '../database';
 
 export type UpdateSettingsPatch = Partial<Omit<StoreSettings, 'id' | 'updated_at'>>;
 
+const ALLOWED_SETTINGS_COLUMNS = new Set<string>([
+  'store_name',
+  'address',
+  'phone',
+  'logo_path',
+  'footer_note',
+  'printer_mac',
+  'printer_name',
+  'paper_size',
+  'ppn_enabled',
+  'ppn_rate',
+  'pin_enabled',
+  'pin_hash',
+  'pin_recovery_hash',
+  'pin_failed_attempts',
+  'pin_locked_until',
+  'feature_flags_json',
+  'device_id',
+  'license_key',
+  'license_status',
+]);
+
 export function parseFeatureFlags(json: string | null | undefined): FeatureFlags {
   if (!json) return { ...DEFAULT_FEATURE_FLAGS };
   try {
@@ -41,7 +63,9 @@ export function getSettings(): StoreSettings {
 
 export function updateSettings(patch: UpdateSettingsPatch): StoreSettings {
   const db = getDb();
-  const entries = Object.entries(patch).filter(([, value]) => value !== undefined);
+  const entries = Object.entries(patch).filter(
+    ([key, value]) => value !== undefined && ALLOWED_SETTINGS_COLUMNS.has(key)
+  );
   if (entries.length === 0) return getSettings();
 
   const setClauses = entries.map(([key]) => `${key} = ?`);

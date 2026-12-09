@@ -16,7 +16,7 @@ const logoIcon = require('../../assets/brand/logo_icon.webp');
 type Props = NativeStackScreenProps<RootStackParamList, 'Splash'>;
 
 const PROGRESS_TRACK_WIDTH = 216;
-const MIN_SPLASH_DURATION_MS = 1100;
+const MIN_SPLASH_DURATION_MS = 900;
 
 export function SplashScreen({ navigation }: Props) {
   const loadSettings = useSettingsStore((s) => s.loadSettings);
@@ -173,13 +173,13 @@ export function SplashScreen({ navigation }: Props) {
           : 'MainTabs';
 
       const elapsed = Date.now() - startTime;
-      const remainingBeforeComplete = Math.max(260, MIN_SPLASH_DURATION_MS - 200 - elapsed);
+      const remainingBeforeComplete = Math.max(200, MIN_SPLASH_DURATION_MS - 160 - elapsed);
 
       await animateTo(progressValue, 1, remainingBeforeComplete);
       if (!mountedRef.current) return;
 
       // Fade-out singkat agar perpindahan ke layar berikutnya tidak terasa menghentak.
-      await animateTo(screenOpacity, 0, 200);
+      await animateTo(screenOpacity, 0, 160);
       if (!mountedRef.current) return;
 
       navigation.replace(targetRoute);

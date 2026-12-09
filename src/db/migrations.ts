@@ -53,9 +53,10 @@ CREATE TABLE IF NOT EXISTS products (
     FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_products_category ON products(category_id);
-CREATE INDEX IF NOT EXISTS idx_products_barcode  ON products(barcode);
-CREATE INDEX IF NOT EXISTS idx_products_active   ON products(is_active, name);
+CREATE INDEX IF NOT EXISTS idx_products_category        ON products(category_id);
+CREATE INDEX IF NOT EXISTS idx_products_barcode         ON products(barcode);
+CREATE INDEX IF NOT EXISTS idx_products_active          ON products(is_active, name);
+CREATE INDEX IF NOT EXISTS idx_products_active_category ON products(is_active, category_id);
 
 CREATE TABLE IF NOT EXISTS product_variants (
     id                  INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -70,8 +71,9 @@ CREATE TABLE IF NOT EXISTS product_variants (
     FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE CASCADE
 );
 
-CREATE INDEX IF NOT EXISTS idx_variants_product ON product_variants(product_id);
-CREATE INDEX IF NOT EXISTS idx_variants_barcode ON product_variants(barcode);
+CREATE INDEX IF NOT EXISTS idx_variants_product        ON product_variants(product_id);
+CREATE INDEX IF NOT EXISTS idx_variants_product_active ON product_variants(product_id, is_active);
+CREATE INDEX IF NOT EXISTS idx_variants_barcode        ON product_variants(barcode);
 
 CREATE TABLE IF NOT EXISTS customers (
     id                  INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -200,9 +202,10 @@ function migrateNativeProductsUnitConstraint(db: DbAdapter): void {
           FROM products;
           DROP TABLE products;
           ALTER TABLE products_v2 RENAME TO products;
-          CREATE INDEX IF NOT EXISTS idx_products_category ON products(category_id);
-          CREATE INDEX IF NOT EXISTS idx_products_barcode  ON products(barcode);
-          CREATE INDEX IF NOT EXISTS idx_products_active   ON products(is_active, name);
+          CREATE INDEX IF NOT EXISTS idx_products_category        ON products(category_id);
+          CREATE INDEX IF NOT EXISTS idx_products_barcode         ON products(barcode);
+          CREATE INDEX IF NOT EXISTS idx_products_active          ON products(is_active, name);
+          CREATE INDEX IF NOT EXISTS idx_products_active_category ON products(is_active, category_id);
         `);
       });
     } finally {

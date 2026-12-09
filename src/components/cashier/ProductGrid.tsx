@@ -1,8 +1,9 @@
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import {
   ActivityIndicator,
   FlatList,
   Image,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -82,7 +83,109 @@ function getUnitBadgeLabel(product: Product): string | null {
   return null;
 }
 
-export const ProductGrid: React.FC<ProductGridProps> = ({
+interface ProductCardProps {
+  item: Product;
+  trackStockEnabled: boolean;
+  onPress: (product: Product) => void;
+}
+
+const ProductCard = React.memo<ProductCardProps>(
+  ({ item, trackStockEnabled, onPress }) => {
+    const effectiveStock = getEffectiveStock(item);
+    const isTracked = trackStockEnabled && item.track_stock === 1;
+    const isOutOfStock = isTracked && effectiveStock <= 0;
+    const isLowStock = isTracked && effectiveStock > 0 && effectiveStock <= item.min_stock;
+    const unitShort = formatUnitShort(item.unit_type);
+    const badgeLabel = getUnitBadgeLabel(item);
+
+    let stockLabel = 'Stok Tanpa Batas';
+    let stockColor: string = colors.successText;
+
+    if (isTracked) {
+      if (isOutOfStock) {
+        stockLabel = 'Stok Habis';
+        stockColor = colors.dangerText;
+      } else if (isLowStock) {
+        stockLabel = `Stok: ${effectiveStock} ${unitShort}`;
+        stockColor = colors.warningText;
+      } else {
+        stockLabel = `Stok: ${effectiveStock} ${unitShort}`;
+        stockColor = colors.textSecondary;
+      }
+    }
+
+    return (
+      <Pressable
+        onPress={() => onPress(item)}
+        accessibilityRole="button"
+        accessibilityLabel={`Tambah ${item.name}`}
+        style={({ pressed }) => [
+          styles.card,
+          isOutOfStock && styles.cardOutOfStock,
+          pressed && styles.cardPressed,
+        ]}
+      >
+        <View style={styles.imageContainer}>
+          {item.image_path ? (
+            <Image
+              source={{ uri: item.image_path }}
+              style={styles.image}
+              resizeMode="cover"
+            />
+          ) : (
+            <View style={styles.imagePlaceholder}>
+              <MaterialCommunityIcons
+                name={getFallbackIconName(item)}
+                size={30}
+                color={colors.primary}
+              />
+            </View>
+          )}
+        </View>
+
+        <View style={styles.cardBody}>
+          <Text style={styles.productName} numberOfLines={2}>
+            {item.name}
+          </Text>
+          <View style={styles.priceRow}>
+            <Text
+              style={[styles.productPrice, tabularNumsStyle]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.75}
+            >
+              {getDisplayPrice(item)}
+            </Text>
+            {item.has_variants !== 1 ? (
+              <Text style={styles.unitSuffix} numberOfLines={1}>
+                /{unitShort}
+              </Text>
+            ) : null}
+          </View>
+          <View style={styles.metaRow}>
+            {trackStockEnabled ? (
+              <Text
+                style={[styles.stockText, tabularNumsStyle, { color: stockColor }]}
+                numberOfLines={1}
+              >
+                {stockLabel}
+              </Text>
+            ) : null}
+            {badgeLabel ? (
+              <Text style={styles.typeLabelText} numberOfLines={1}>
+                {trackStockEnabled ? `· ${badgeLabel}` : badgeLabel}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+      </Pressable>
+    );
+  }
+);
+
+ProductCard.displayName = 'ProductCard';
+
+export const ProductGrid: React.FC<ProductGridProps> = React.memo(({
   products,
   isLoading,
   trackStockEnabled = true,
@@ -100,6 +203,27 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
     if (remainder === 0) return products;
     return [...products, ...Array<null>(numColumns - remainder).fill(null)];
   }, [products, numColumns]);
+
+  const keyExtractor = useCallback(
+    (item: Product | null, index: number) => (item ? String(item.id) : `spacer-${index}`),
+    []
+  );
+
+  const renderItem = useCallback(
+    ({ item }: { item: Product | null }) => {
+      if (!item) {
+        return <View style={styles.spacer} pointerEvents="none" />;
+      }
+      return (
+        <ProductCard
+          item={item}
+          trackStockEnabled={trackStockEnabled}
+          onPress={onPressProduct}
+        />
+      );
+    },
+    [onPressProduct, trackStockEnabled]
+  );
 
   if (isLoading && products.length === 0) {
     return (
@@ -150,110 +274,23 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
     <FlatList
       key={numColumns}
       data={gridData}
-      keyExtractor={(item, index) => (item ? String(item.id) : `spacer-${index}`)}
+      keyExtractor={keyExtractor}
       numColumns={numColumns}
       columnWrapperStyle={styles.columnWrapper}
       contentContainerStyle={styles.listContent}
       showsVerticalScrollIndicator={false}
+      initialNumToRender={12}
+      maxToRenderPerBatch={10}
+      windowSize={5}
+      removeClippedSubviews={Platform.OS === 'android'}
       onRefresh={onRefresh}
       refreshing={isLoading}
-      renderItem={({ item }) => {
-        if (!item) {
-          return <View style={styles.spacer} pointerEvents="none" />;
-        }
-        const effectiveStock = getEffectiveStock(item);
-        const isTracked = trackStockEnabled && item.track_stock === 1;
-        const isOutOfStock = isTracked && effectiveStock <= 0;
-        const isLowStock = isTracked && effectiveStock > 0 && effectiveStock <= item.min_stock;
-        const unitShort = formatUnitShort(item.unit_type);
-        const badgeLabel = getUnitBadgeLabel(item);
-
-        let stockLabel = 'Stok Tanpa Batas';
-        let stockColor: string = colors.successText;
-
-        if (isTracked) {
-          if (isOutOfStock) {
-            stockLabel = 'Stok Habis';
-            stockColor = colors.dangerText;
-          } else if (isLowStock) {
-            stockLabel = `Stok: ${effectiveStock} ${unitShort}`;
-            stockColor = colors.warningText;
-          } else {
-            stockLabel = `Stok: ${effectiveStock} ${unitShort}`;
-            stockColor = colors.textSecondary;
-          }
-        }
-
-        return (
-          <Pressable
-            onPress={() => onPressProduct(item)}
-            accessibilityRole="button"
-            accessibilityLabel={`Tambah ${item.name}`}
-            style={({ pressed }) => [
-              styles.card,
-              isOutOfStock && styles.cardOutOfStock,
-              pressed && styles.cardPressed,
-            ]}
-          >
-            <View style={styles.imageContainer}>
-              {item.image_path ? (
-                <Image
-                  source={{ uri: item.image_path }}
-                  style={styles.image}
-                  resizeMode="cover"
-                />
-              ) : (
-                <View style={styles.imagePlaceholder}>
-                  <MaterialCommunityIcons
-                    name={getFallbackIconName(item)}
-                    size={30}
-                    color={colors.primary}
-                  />
-                </View>
-              )}
-            </View>
-
-            <View style={styles.cardBody}>
-              <Text style={styles.productName} numberOfLines={2}>
-                {item.name}
-              </Text>
-              <View style={styles.priceRow}>
-                <Text
-                  style={[styles.productPrice, tabularNumsStyle]}
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.75}
-                >
-                  {getDisplayPrice(item)}
-                </Text>
-                {item.has_variants !== 1 ? (
-                  <Text style={styles.unitSuffix} numberOfLines={1}>
-                    /{unitShort}
-                  </Text>
-                ) : null}
-              </View>
-              <View style={styles.metaRow}>
-                {trackStockEnabled ? (
-                  <Text
-                    style={[styles.stockText, tabularNumsStyle, { color: stockColor }]}
-                    numberOfLines={1}
-                  >
-                    {stockLabel}
-                  </Text>
-                ) : null}
-                {badgeLabel ? (
-                  <Text style={styles.typeLabelText} numberOfLines={1}>
-                    {trackStockEnabled ? `· ${badgeLabel}` : badgeLabel}
-                  </Text>
-                ) : null}
-              </View>
-            </View>
-          </Pressable>
-        );
-      }}
+      renderItem={renderItem}
     />
   );
-};
+});
+
+ProductGrid.displayName = 'ProductGrid';
 
 const styles = StyleSheet.create({
   listContent: {

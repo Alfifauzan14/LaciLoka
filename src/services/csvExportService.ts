@@ -2,8 +2,14 @@ import { Platform } from 'react-native';
 import type { Transaction } from '../types/models';
 import { getDateKeyYyyymmdd } from '../utils/date';
 
+const CSV_FORMULA_PREFIX_RE = /^[=+\-@\t\r]/;
+
 function escapeCsvCell(value: string | number | null | undefined): string {
-  const str = value === null || value === undefined ? '' : String(value);
+  let str = value === null || value === undefined ? '' : String(value);
+  // Prevent CSV Formula Injection (Excel/Sheets) on text cells while keeping numeric values & bare '-' intact
+  if (typeof value === 'string' && str !== '-' && CSV_FORMULA_PREFIX_RE.test(str)) {
+    str = `'${str}`;
+  }
   if (/[",\n\r]/.test(str)) {
     return `"${str.replace(/"/g, '""')}"`;
   }

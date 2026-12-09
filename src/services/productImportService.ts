@@ -42,6 +42,9 @@ export interface PickedImportFile {
   bytes: Uint8Array;
 }
 
+export const MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+export const MAX_IMPORT_ROWS = 5000;
+
 const VALID_UNIT_SET = new Set<string>(UNIT_DEFINITIONS.map((u) => u.value));
 
 const TEMPLATE_HEADERS = [
@@ -194,7 +197,12 @@ export function parseProductImportBytes(
   bytes: Uint8Array,
   fileName: string
 ): ImportPreviewResult {
-  const workbook = XLSX.read(bytes, { type: 'array' });
+  if (bytes.byteLength > MAX_IMPORT_FILE_BYTES) {
+    throw new Error('Ukuran file terlalu besar. Maksimal 10 MB.');
+  }
+
+  // Bound parsed rows to prevent OOM from sparse/crafted spreadsheets on low-RAM devices
+  const workbook = XLSX.read(bytes, { type: 'array', sheetRows: MAX_IMPORT_ROWS + 2 });
   const firstSheetName = workbook.SheetNames[0];
   if (!firstSheetName) {
     return { fileName, totalRows: 0, validRows: [], errorRows: [], newCategories: [] };
@@ -205,6 +213,10 @@ export function parseProductImportBytes(
     defval: '',
     raw: false,
   });
+
+  if (rawRows.length > MAX_IMPORT_ROWS) {
+    throw new Error(`Jumlah baris melebihi batas maksimal (${MAX_IMPORT_ROWS} baris per impor).`);
+  }
 
   const db = getDb();
   const existingBarcodes = new Set<string>();
@@ -459,7 +471,7 @@ export async function exportProductImportTemplate(format: 'xlsx' | 'csv'): Promi
 
 export async function pickProductImportFile(): Promise<PickedImportFile | null> {
   if (Platform.OS === 'web') {
-    return await new Promise<PickedImportFile | null>((resolve) => {
+    return await new Promise<PickedImportFile | null>((resolve, reject) => {
       const input = document.createElement('input');
       input.type = 'file';
       input.accept = '.xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -467,6 +479,10 @@ export async function pickProductImportFile(): Promise<PickedImportFile | null> 
         const file = input.files?.[0];
         if (!file) {
           resolve(null);
+          return;
+        }
+        if (file.size > MAX_IMPORT_FILE_BYTES) {
+          reject(new Error('Ukuran file terlalu besar. Maksimal 10 MB.'));
           return;
         }
         const buf = await file.arrayBuffer();
@@ -483,11 +499,12 @@ export async function pickProductImportFile(): Promise<PickedImportFile | null> 
       copyToCacheDirectory?: boolean;
     }) => Promise<{
       canceled: boolean;
-      assets?: Array<{ uri: string; name?: string }>;
+      assets?: Array<{ uri: string; name?: string; size?: number }>;
     }>;
   };
   const FileSystem = require('expo-file-system/legacy') as {
     readAsStringAsync: (uri: string, options?: { encoding?: string }) => Promise<string>;
+    getInfoAsync?: (uri: string) => Promise<{ exists: boolean; size?: number }>;
   };
 
   const picked = await DocumentPicker.getDocumentAsync({
@@ -506,9 +523,28 @@ export async function pickProductImportFile(): Promise<PickedImportFile | null> 
   }
 
   const asset = picked.assets[0];
+  let fileSize = typeof asset.size === 'number' ? asset.size : undefined;
+  if (fileSize === undefined && FileSystem.getInfoAsync) {
+    try {
+      const info = await FileSystem.getInfoAsync(asset.uri);
+      if (info.exists && typeof info.size === 'number') {
+        fileSize = info.size;
+      }
+    } catch {
+      // Fallback to post-read byteLength validation
+    }
+  }
+  if (fileSize !== undefined && fileSize > MAX_IMPORT_FILE_BYTES) {
+    throw new Error('Ukuran file terlalu besar. Maksimal 10 MB.');
+  }
+
   const base64Content = await FileSystem.readAsStringAsync(asset.uri, { encoding: 'base64' });
+  const bytes = base64ToBytes(base64Content);
+  if (bytes.byteLength > MAX_IMPORT_FILE_BYTES) {
+    throw new Error('Ukuran file terlalu besar. Maksimal 10 MB.');
+  }
   return {
     name: asset.name ?? 'produk.xlsx',
-    bytes: base64ToBytes(base64Content),
+    bytes,
   };
 }

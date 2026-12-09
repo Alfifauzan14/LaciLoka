@@ -2,6 +2,7 @@ import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -63,6 +64,57 @@ function getStatusBadge(status: TransactionStatus): {
   };
 }
 
+interface TransactionHistoryItemProps {
+  item: Transaction;
+  onPress: (transactionId: number) => void;
+}
+
+const TransactionHistoryItem = React.memo<TransactionHistoryItemProps>(({ item, onPress }) => {
+  const badge = getStatusBadge(item.status);
+  return (
+    <Pressable
+      onPress={() => onPress(item.id)}
+      accessibilityRole="button"
+      style={({ pressed }) => [styles.itemPressable, pressed && styles.pressed]}
+    >
+      <Card style={styles.card}>
+        <View style={styles.row}>
+          <View style={styles.left}>
+            <View style={styles.receiptRow}>
+              <Text style={styles.receiptNo}>{item.receipt_no}</Text>
+              <Text style={[styles.statusText, { color: badge.text }]}>
+                · {badge.label}
+              </Text>
+            </View>
+            <Text style={styles.dateText}>{formatDateTimeWib(item.created_at)}</Text>
+            <Text style={styles.metaText}>
+              {PAYMENT_LABEL[item.payment_method] ?? item.payment_method}
+              {item.table_no ? ` • Meja ${item.table_no}` : ''}
+              {item.customer_name ? ` • ${item.customer_name}` : ''}
+            </Text>
+          </View>
+          <View style={styles.right}>
+            <CurrencyText
+              amount={item.total_amount}
+              style={[
+                styles.amountText,
+                item.status === 'VOID' && styles.amountVoid,
+              ]}
+            />
+            <Ionicons
+              name="chevron-forward"
+              size={18}
+              color={colors.textSecondary}
+            />
+          </View>
+        </View>
+      </Card>
+    </Pressable>
+  );
+});
+
+TransactionHistoryItem.displayName = 'TransactionHistoryItem';
+
 export default function TransactionHistoryScreen(): React.JSX.Element {
   const navigation = useNavigation<NavigationProp<NavParams>>();
   const enableRestoMode = useSettingsStore((s) => s.featureFlags.enableRestoMode);
@@ -100,6 +152,22 @@ export default function TransactionHistoryScreen(): React.JSX.Element {
     useCallback(() => {
       void loadHistory();
     }, [loadHistory])
+  );
+
+  const handlePressTransaction = useCallback(
+    (transactionId: number) => {
+      navigation.navigate('TransactionDetail', { transactionId });
+    },
+    [navigation]
+  );
+
+  const keyExtractor = useCallback((item: Transaction) => String(item.id), []);
+
+  const renderItem = useCallback(
+    ({ item }: { item: Transaction }) => (
+      <TransactionHistoryItem item={item} onPress={handlePressTransaction} />
+    ),
+    [handlePressTransaction]
   );
 
   const showOpenFilter = enableRestoMode || hasOpenBills || statusFilter === 'OPEN';
@@ -198,7 +266,11 @@ export default function TransactionHistoryScreen(): React.JSX.Element {
       ) : (
         <FlatList
           data={transactions}
-          keyExtractor={(item) => String(item.id)}
+          keyExtractor={keyExtractor}
+          initialNumToRender={12}
+          maxToRenderPerBatch={10}
+          windowSize={5}
+          removeClippedSubviews={Platform.OS === 'android'}
           refreshing={loading}
           onRefresh={() => void loadHistory()}
           contentContainerStyle={
@@ -210,51 +282,7 @@ export default function TransactionHistoryScreen(): React.JSX.Element {
               description="Transaksi yang sesuai filter pencarian akan muncul di sini."
             />
           }
-          renderItem={({ item }) => {
-            const badge = getStatusBadge(item.status);
-            return (
-              <Pressable
-                onPress={() =>
-                  navigation.navigate('TransactionDetail', { transactionId: item.id })
-                }
-                accessibilityRole="button"
-                style={({ pressed }) => [styles.itemPressable, pressed && styles.pressed]}
-              >
-                <Card style={styles.card}>
-                  <View style={styles.row}>
-                    <View style={styles.left}>
-                      <View style={styles.receiptRow}>
-                        <Text style={styles.receiptNo}>{item.receipt_no}</Text>
-                        <Text style={[styles.statusText, { color: badge.text }]}>
-                          · {badge.label}
-                        </Text>
-                      </View>
-                      <Text style={styles.dateText}>{formatDateTimeWib(item.created_at)}</Text>
-                      <Text style={styles.metaText}>
-                        {PAYMENT_LABEL[item.payment_method] ?? item.payment_method}
-                        {item.table_no ? ` • Meja ${item.table_no}` : ''}
-                        {item.customer_name ? ` • ${item.customer_name}` : ''}
-                      </Text>
-                    </View>
-                    <View style={styles.right}>
-                      <CurrencyText
-                        amount={item.total_amount}
-                        style={[
-                          styles.amountText,
-                          item.status === 'VOID' && styles.amountVoid,
-                        ]}
-                      />
-                      <Ionicons
-                        name="chevron-forward"
-                        size={18}
-                        color={colors.textSecondary}
-                      />
-                    </View>
-                  </View>
-                </Card>
-              </Pressable>
-            );
-          }}
+          renderItem={renderItem}
         />
       )}
       </View>

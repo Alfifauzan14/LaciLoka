@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import {
   FlatList,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -17,7 +18,7 @@ import {
 } from '../../constants/theme';
 import { formatUnitShort, isDecimalUnit } from '../../constants/units';
 import { useCartStore } from '../../store/useCartStore';
-import type { UnitType } from '../../types/models';
+import type { CartItem, UnitType } from '../../types/models';
 import { calculateItemSubtotal, formatRupiah } from '../../utils/currency';
 
 interface CartPanelProps {
@@ -41,7 +42,94 @@ function getQtyStep(unitType: UnitType): number {
   return 0.25;
 }
 
-export const CartPanel: React.FC<CartPanelProps> = ({
+interface CartItemRowProps {
+  item: CartItem;
+  trackStockEnabled: boolean;
+  onUpdateQty: (key: string, qty: number, shouldTrackStock?: boolean) => void;
+  onRemoveItem: (key: string) => void;
+}
+
+const CartItemRow = React.memo<CartItemRowProps>(
+  ({ item, trackStockEnabled, onUpdateQty, onRemoveItem }) => {
+    const lineSubtotal = calculateItemSubtotal(item.qty, item.unit_price);
+    const step = getQtyStep(item.unit_type);
+    const unitShort = formatUnitShort(item.unit_type);
+    const enforceStock = trackStockEnabled && item.track_stock === 1;
+    const atMaxStock = enforceStock && item.qty >= item.available_stock;
+
+    return (
+      <View style={styles.cartItem}>
+        <View style={styles.itemTop}>
+          <View style={styles.itemTitleWrap}>
+            <Text style={styles.itemName} numberOfLines={2}>
+              {item.product_name}
+              {item.variant_name ? ` (${item.variant_name})` : ''}
+            </Text>
+            <Text style={[styles.itemUnitPrice, tabularNumsStyle]} numberOfLines={1}>
+              {formatRupiah(item.unit_price)} x {item.qty} {unitShort}
+            </Text>
+          </View>
+
+          <Pressable
+            onPress={() => onRemoveItem(item.key)}
+            hitSlop={4}
+            accessibilityRole="button"
+            accessibilityLabel={`Hapus ${item.product_name}`}
+            style={({ pressed }) => [styles.deleteBtn, pressed && styles.deleteBtnPressed]}
+          >
+            <MaterialCommunityIcons
+              name="trash-can-outline"
+              size={18}
+              color={colors.dangerText}
+            />
+          </Pressable>
+        </View>
+
+        <View style={styles.itemBottom}>
+          <Text style={[styles.itemSubtotal, tabularNumsStyle]} numberOfLines={1}>
+            {formatRupiah(lineSubtotal)}
+          </Text>
+
+          <View style={styles.stepper}>
+            <Pressable
+              onPress={() => onUpdateQty(item.key, item.qty - step, trackStockEnabled)}
+              hitSlop={4}
+              accessibilityRole="button"
+              accessibilityLabel="Kurangi jumlah"
+              style={({ pressed }) => [styles.stepBtn, pressed && styles.stepBtnPressed]}
+            >
+              <MaterialCommunityIcons name="minus" size={16} color={colors.textPrimary} />
+            </Pressable>
+            <Text style={[styles.stepQty, tabularNumsStyle]}>{item.qty}</Text>
+            <Pressable
+              onPress={() => onUpdateQty(item.key, item.qty + step, trackStockEnabled)}
+              disabled={atMaxStock}
+              hitSlop={4}
+              accessibilityRole="button"
+              accessibilityLabel="Tambah jumlah"
+              accessibilityState={{ disabled: atMaxStock }}
+              style={({ pressed }) => [
+                styles.stepBtn,
+                atMaxStock && styles.stepBtnDisabled,
+                pressed && !atMaxStock && styles.stepBtnPressed,
+              ]}
+            >
+              <MaterialCommunityIcons
+                name="plus"
+                size={16}
+                color={atMaxStock ? colors.disabledText : colors.textPrimary}
+              />
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    );
+  }
+);
+
+CartItemRow.displayName = 'CartItemRow';
+
+export const CartPanel: React.FC<CartPanelProps> = React.memo(({
   ppnEnabled,
   ppnRate,
   trackStockEnabled,
@@ -67,6 +155,20 @@ export const CartPanel: React.FC<CartPanelProps> = ({
   const isCartEmpty = items.length === 0;
   const showContextStrip = enableCustomers || enableRestoMode;
   const showSaveBillBtn = enableRestoMode && Boolean(onSaveOpenBill);
+
+  const keyExtractor = useCallback((item: CartItem) => item.key, []);
+
+  const renderItem = useCallback(
+    ({ item }: { item: CartItem }) => (
+      <CartItemRow
+        item={item}
+        trackStockEnabled={trackStockEnabled}
+        onUpdateQty={updateQty}
+        onRemoveItem={removeItem}
+      />
+    ),
+    [removeItem, trackStockEnabled, updateQty]
+  );
 
   return (
     <View style={styles.container}>
@@ -205,10 +307,14 @@ export const CartPanel: React.FC<CartPanelProps> = ({
       <FlatList
         testID="cart-item-list"
         data={items}
-        keyExtractor={(item) => item.key}
+        keyExtractor={keyExtractor}
         style={styles.list}
         contentContainerStyle={isCartEmpty ? styles.emptyListContent : styles.listContent}
         showsVerticalScrollIndicator={false}
+        initialNumToRender={10}
+        maxToRenderPerBatch={8}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS === 'android'}
         ListEmptyComponent={
           <View style={styles.emptyState}>
             <MaterialCommunityIcons
@@ -222,81 +328,7 @@ export const CartPanel: React.FC<CartPanelProps> = ({
             </Text>
           </View>
         }
-        renderItem={({ item }) => {
-          const lineSubtotal = calculateItemSubtotal(item.qty, item.unit_price);
-          const step = getQtyStep(item.unit_type);
-          const unitShort = formatUnitShort(item.unit_type);
-          const enforceStock = trackStockEnabled && item.track_stock === 1;
-          const atMaxStock = enforceStock && item.qty >= item.available_stock;
-
-          return (
-            <View style={styles.cartItem}>
-              <View style={styles.itemTop}>
-                <View style={styles.itemTitleWrap}>
-                  <Text style={styles.itemName} numberOfLines={2}>
-                    {item.product_name}
-                    {item.variant_name ? ` (${item.variant_name})` : ''}
-                  </Text>
-                  <Text style={[styles.itemUnitPrice, tabularNumsStyle]} numberOfLines={1}>
-                    {formatRupiah(item.unit_price)} x {item.qty} {unitShort}
-                  </Text>
-                </View>
-
-                <Pressable
-                  onPress={() => removeItem(item.key)}
-                  hitSlop={4}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Hapus ${item.product_name}`}
-                  style={({ pressed }) => [styles.deleteBtn, pressed && styles.deleteBtnPressed]}
-                >
-                  <MaterialCommunityIcons
-                    name="trash-can-outline"
-                    size={18}
-                    color={colors.dangerText}
-                  />
-                </Pressable>
-              </View>
-
-              <View style={styles.itemBottom}>
-                <Text style={[styles.itemSubtotal, tabularNumsStyle]} numberOfLines={1}>
-                  {formatRupiah(lineSubtotal)}
-                </Text>
-
-                <View style={styles.stepper}>
-                  <Pressable
-                    onPress={() => updateQty(item.key, item.qty - step, trackStockEnabled)}
-                    hitSlop={4}
-                    accessibilityRole="button"
-                    accessibilityLabel="Kurangi jumlah"
-                    style={({ pressed }) => [styles.stepBtn, pressed && styles.stepBtnPressed]}
-                  >
-                    <MaterialCommunityIcons name="minus" size={16} color={colors.textPrimary} />
-                  </Pressable>
-                  <Text style={[styles.stepQty, tabularNumsStyle]}>{item.qty}</Text>
-                  <Pressable
-                    onPress={() => updateQty(item.key, item.qty + step, trackStockEnabled)}
-                    disabled={atMaxStock}
-                    hitSlop={4}
-                    accessibilityRole="button"
-                    accessibilityLabel="Tambah jumlah"
-                    accessibilityState={{ disabled: atMaxStock }}
-                    style={({ pressed }) => [
-                      styles.stepBtn,
-                      atMaxStock && styles.stepBtnDisabled,
-                      pressed && !atMaxStock && styles.stepBtnPressed,
-                    ]}
-                  >
-                    <MaterialCommunityIcons
-                      name="plus"
-                      size={16}
-                      color={atMaxStock ? colors.disabledText : colors.textPrimary}
-                    />
-                  </Pressable>
-                </View>
-              </View>
-            </View>
-          );
-        }}
+        renderItem={renderItem}
       />
 
       <View style={styles.footer}>
@@ -373,7 +405,9 @@ export const CartPanel: React.FC<CartPanelProps> = ({
       </View>
     </View>
   );
-};
+});
+
+CartPanel.displayName = 'CartPanel';
 
 const styles = StyleSheet.create({
   container: {

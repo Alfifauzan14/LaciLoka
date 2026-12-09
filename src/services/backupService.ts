@@ -16,6 +16,7 @@ const REQUIRED_TABLES = [
 
 // Base64 encoding of 16-byte SQLite header: "SQLite format 3\0"
 const SQLITE_MAGIC_HEADER_BASE64 = 'U1FMaXRlIGZvcm1hdCAzAA==';
+const MAX_BACKUP_FILE_BYTES = 100 * 1024 * 1024; // 100 MB upper bound to prevent storage exhaustion
 const WEB_STORAGE_KEY = 'laciloka_sqlite_web_v1';
 
 interface BackupValidationResult {
@@ -39,6 +40,7 @@ interface NativeRnfsModule {
   read: (path: string, length: number, position: number, encoding?: string) => Promise<string>;
   unlink: (path: string) => Promise<void>;
   exists: (path: string) => Promise<boolean>;
+  stat?: (path: string) => Promise<{ size: number | string }>;
 }
 
 interface NativeFileSystemLegacy {
@@ -211,6 +213,17 @@ export async function validateBackupFile(fileUri: string): Promise<BackupValidat
       return { valid: false, error: 'File backup tidak ditemukan.' };
     }
 
+    if (RNFS.stat) {
+      const fileStat = await RNFS.stat(cleanPath);
+      const sizeBytes = Number(fileStat.size);
+      if (Number.isFinite(sizeBytes) && sizeBytes > MAX_BACKUP_FILE_BYTES) {
+        return {
+          valid: false,
+          error: 'Ukuran file backup terlalu besar (maksimal 100 MB).',
+        };
+      }
+    }
+
     const headerBase64 = (await RNFS.read(cleanPath, 16, 0, 'base64')).trim();
     if (headerBase64 !== SQLITE_MAGIC_HEADER_BASE64) {
       return {
@@ -246,6 +259,18 @@ export async function validateBackupFile(fileUri: string): Promise<BackupValidat
             error: `Struktur database tidak lengkap (tabel "${req}" tidak ditemukan).`,
           };
         }
+      }
+
+      const integrityRows = tempDb.getAllSync<{ quick_check: string }>('PRAGMA quick_check');
+      const isIntact =
+        integrityRows.length === 1 &&
+        typeof integrityRows[0]?.quick_check === 'string' &&
+        integrityRows[0].quick_check.toLowerCase() === 'ok';
+      if (!isIntact) {
+        return {
+          valid: false,
+          error: 'File backup database rusak atau korup (gagal cek integritas SQLite).',
+        };
       }
       return { valid: true };
     } finally {
@@ -284,7 +309,7 @@ export async function pickAndValidateBackupFile(): Promise<PickedBackupResult> {
         copyToCacheDirectory?: boolean;
       }) => Promise<{
         canceled: boolean;
-        assets?: Array<{ uri: string; name?: string }>;
+        assets?: Array<{ uri: string; name?: string; size?: number }>;
       }>;
     };
 
@@ -302,6 +327,12 @@ export async function pickAndValidateBackupFile(): Promise<PickedBackupResult> {
     }
 
     const asset = picked.assets[0];
+    if (typeof asset.size === 'number' && asset.size > MAX_BACKUP_FILE_BYTES) {
+      return {
+        ok: false,
+        message: 'Ukuran file backup terlalu besar (maksimal 100 MB).',
+      };
+    }
     const validation = await validateBackupFile(asset.uri);
     if (!validation.valid) {
       return {
